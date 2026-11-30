@@ -5,6 +5,12 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- A git worktree kept outside the clients folders is now its repository's client: a terminal, `tentaqles run .` and the
+  hooks in `~/somewhere/feature` carry acme's identity when that folder is a worktree of a repository under
+  `~/clients/acme`. This is for tools that manage worktrees in a folder of their own. The repository must list the
+  worktree (`git worktree add` does); a folder that only points at a client's repository stays neutral, and so does
+  everything else outside the clients folders, as before.
+
 ## [0.14.1] - 2026-11-09
 
 - The Windows installer no longer breaks when a tentaqles process is running, such as the launcher of an open Claude

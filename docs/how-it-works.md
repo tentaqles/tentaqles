@@ -40,6 +40,15 @@ and checks:
 Any folder below a client folder belongs to that client: `~/clients/acme/api/src` is acme. A folder outside every
 clients folder, a clients folder itself, and a folder with no marker are **neutral**: no client identity at all.
 
+One folder outside the clients folders is not neutral: a **git worktree** of a repository that is in a client folder.
+A tool that keeps its worktrees elsewhere (`git worktree add ~/somewhere/feature`, or an app that manages worktrees
+for you) is still working on that client's repository, so the worktree and its subfolders are that client's, with the
+same three checks made on the client folder the repository is in. tentaqles reads this from the files git writes and
+runs no git: the worktree's `.git` file names its entry under the repository's `.git/worktrees/`, and that entry must
+name the worktree back. A `.git` file that merely points at a client's repository, from a folder the repository does
+not list, lends that folder nothing. A folder inside a clients folder is never looked up this way: it is the client
+folder it sits in.
+
 A marker copied into another folder lends it nothing: it names a client that is not that folder, so the folder stays
 neutral. A client whose manifest does not load is **unreadable**: its terminal gets no identity, and the Claude Code
 hook denies every shell command there until the manifest is fixed.
