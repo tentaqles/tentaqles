@@ -573,6 +573,10 @@ For `codex`:
 From inside a Claude Code session, `run` runs only the client of the current folder: another client's name, or a
 neutral folder, is refused, and a nested `claude` gets no bypass flag.
 
+An editor can start its own `claude` the same way: `tentaqles <full path of claude> [args...]` is `run .` for that
+`claude`, with no permission flag added. The VS Code extension calls it like this when `claudeCode.claudeProcessWrapper`
+names tentaqles. See [In VS Code](../how-it-works.md#in-vs-code).
+
 ### Examples
 
 ```
