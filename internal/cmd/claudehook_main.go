@@ -18,7 +18,17 @@ import (
 // still running hookWatchdog after it started (the decision's own deadline is hookDeadline) all
 // answer a deny, in the form the harness reads (see hookDialect). The plugin's tq_hook.sh adds
 // its own watchdog on top.
+//
+// Started by an editor with the path of its claude (editorLaunch), it runs that claude as the open
+// folder's client.
 func RunMain(args []string, stdout, stderr io.Writer) int {
+	if editorLaunch(args) {
+		if err := runEditor(args); err != nil {
+			fmt.Fprintln(stderr, "tentaqles:", err)
+			return 1
+		}
+		return 0
+	}
 	d, pre := hookInvocation(args)
 	if pre {
 		if d.codex {

@@ -5,6 +5,10 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- The Claude Code extension of VS Code can follow the client of the open folder. Set `claudeCode.claudeProcessWrapper`
+  to the full path of `tentaqles`, and the extension's Claude gets that client's account, variables and PATH, whatever
+  the VS Code profile, and starts no session without the tentaqles plugin. See "In VS Code" in `docs/how-it-works.md`.
+
 ## [0.14.1] - 2026-11-09
 
 - The Windows installer no longer breaks when a tentaqles process is running, such as the launcher of an open Claude

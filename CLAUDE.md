@@ -18,7 +18,8 @@ section for every command; `test/integration` fails when one is missing.
 - `internal/cmd/`: every command (`root.go` registers them): `reach`, `add`, `remove`, `drop`, `env`, `activate`, `hooks`, `run`, `login`,
   `open`, `settings render`, `statusline`, `doctor`, `list`, `providers`, `version`, `claude-hook`.
   `claudehook.go` is the hook (`session-start`, `pre-tool-use`); `codexhook.go` is the Codex CLI hook (`codex-hook`);
-  `edit.go` is `add`/`remove`, `drop.go` is `drop`;
+  `edit.go` is `add`/`remove`, `drop.go` is `drop`; `editor.go` starts the claude an editor names
+  (`tentaqles <path of claude>`, the VS Code extension's process wrapper);
   `render.go` writes the PATH mask and the browser shims.
 - `internal/reach/`: the form's options and answers, `Change` (what `add`/`remove` mean), and `Edit`, which
   changes only the keys the form owns.
@@ -46,6 +47,9 @@ Each line names the tests that keep it. Weakening, skipping or removing one need
 - A client's terminal and `tentaqles run` carry that client's identity and no other, and leaving the folder restores the
   environment exactly: `TestRunClaudeHasTheClientsIdentity`, `TestRunDotResolvesCwd`, `TestEnv_ScopeLayerRestore`,
   `TestLayer_EnterAndLeaveRestoresExactly`.
+- A claude started by an editor is the open folder's client, whatever the editor's environment says, with the guard, and
+  ends when the editor stops it: `TestEditor_TheFolderChoosesTheClient`, `TestEditor_RefusesWithNoGuardHook`,
+  `TestEditor_RefusesWhenTheClientIsUnknown`, `TestEditor_KillingItEndsClaude`.
 - A CLI of a provider outside the client's scope does not resolve on its PATH (dropped, or masked in a shared
   folder), its variables are unset, and an in-scope claim always wins: `TestEnv_ScopeReferenceScenario_PATH`,
   `TestEnv_ScopeReferenceScenario_SharedFolder`, `TestRun_OutOfScopeCLIRefused`, `TestOutOfScopeExecutables`,
