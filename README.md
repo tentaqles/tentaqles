@@ -171,7 +171,7 @@ Every command is `tentaqles <command>`; `tq <command>` is the same thing, shorte
 | **Claude Code plugin** | Needs bash: Git Bash on Windows, which Claude Code needs there too |
 
 Any terminal app works (Windows Terminal, the VS Code terminal, iTerm2, GNOME Terminal); what matters is the shell
-inside it.
+inside it. The Claude Code extension of VS Code needs [one setting](docs/how-it-works.md#in-vs-code).
 
 ## How it compares
 

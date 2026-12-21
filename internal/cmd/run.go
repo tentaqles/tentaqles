@@ -190,11 +190,13 @@ var execCommand = func(name string, args, env []string) error {
 	return err
 }
 
-// launch is one tentaqles run: ws (nil: neutral) and the command.
+// launch is one tentaqles run: ws (nil: neutral) and the command. editor is set for a claude an
+// editor starts through tentaqles (runEditor).
 type launch struct {
-	ws   *resolve.Workspace
-	name string
-	args []string
+	ws     *resolve.Workspace
+	name   string
+	args   []string
+	editor bool
 }
 
 // run starts the launch with ws's environment (envplan.Environ), claude
@@ -215,7 +217,9 @@ func (l launch) run() error {
 				return guardRefusal(l.ws.Name, g)
 			}
 		}
-		args = launchClaudeArgs(args, agent)
+		if !l.editor {
+			args = launchClaudeArgs(args, agent)
+		}
 	case "codex":
 		// A codex session in an identity's folder starts only with the tentaqles hooks in the Codex
 		// config it runs with (CODEX_HOME, enabled and trusted), and no option that turns the hooks
@@ -244,6 +248,9 @@ func (l launch) run() error {
 			return fmt.Errorf("%s: command not found on the PATH of identity %s (%v)", name, l.ws.Name, err)
 		}
 		name = p
+	}
+	if l.editor {
+		return execEditor(name, args, env)
 	}
 	return execCommand(name, args, env)
 }
