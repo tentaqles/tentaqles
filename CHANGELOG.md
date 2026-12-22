@@ -5,6 +5,9 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- Dead links fixed: the documentation pages of the Goose and Continue providers, and one in this changelog. The docs test
+  now checks the heading a link names, and covers the changelogs and the plugin's pages.
+
 ## [0.16.0] - 2026-12-21
 
 - The hook answers faster and says why when it is slow. A command with no `git` in it no longer runs `git config`
@@ -103,7 +106,7 @@ opened in it, or in any subfolder, carries that client's identity and nothing el
   identity: a manifest's blocked commands, the wrong cloud, a remote command outside every client folder, a stale
   shell, the wrong `CLAUDE_CONFIG_DIR`, git email or gh user.
 - `tentaqles login`, `open`, `settings render`, `doctor`, `list`, `providers`, `hooks` and `version` complete the
-  set; see [docs/COMMANDS.md](docs/COMMANDS.md).
+  set; see [the command reference](docs/reference/commands.md).
 - Every command is `tentaqles <command>`, with `tq <command>` as its alias: the release ships both binaries, the same
   bytes.
 - Commands that change a client (`reach`, `add`, `remove`, `drop`) wait for a typed confirmation and refuse to run
