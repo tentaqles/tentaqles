@@ -5,6 +5,11 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- The repository has a knowledge base for people and AI agents. `AGENTS.md` is the one entry file (`CLAUDE.md` and
+  `GEMINI.md` point at it); `knowledge/` holds a card per part of the software, each guarantee with its tests, and what a
+  change moves; `playbooks/` holds how recurring work is done. A test fails when a page names code,
+  a test or a page that is gone.
+
 ## [0.15.0] - 2026-12-20
 
 - The Claude Code extension of VS Code can follow the client of the open folder. Set `claudeCode.claudeProcessWrapper`

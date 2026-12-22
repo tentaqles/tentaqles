@@ -204,6 +204,7 @@ not a sandbox. The [threat model](docs/threat-model.md) says exactly what it doe
 
 ## Contributing
 
-The code is Go; [CLAUDE.md](CLAUDE.md) maps the packages and lists the tests that guard each promise above.
+The code is Go. Start at [AGENTS.md](AGENTS.md), whether you are a person or an AI agent: it routes to a card for every
+package, the tests that guard each promise above, and a playbook for each kind of change.
 `go test ./...` runs the suite; the plugin's tests are `PYTHONPATH=plugin python -m pytest plugin/tests -q`.
 Releases follow [docs/RELEASING.md](docs/RELEASING.md).
