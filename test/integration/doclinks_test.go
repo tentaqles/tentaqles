@@ -29,21 +29,42 @@ func docFiles(t *testing.T) []string {
 	return files
 }
 
-// Every relative link in the docs points at a file that exists.
+// Every relative link in the docs, the changelogs and the plugin's pages points at a file that exists, and at a heading
+// of it when the link names one.
 func TestDocsRelativeLinksResolve(t *testing.T) {
-	for _, f := range docFiles(t) {
+	root := filepath.Join("..", "..")
+	files := append(docFiles(t), filepath.Join(root, "CHANGELOG.md"))
+	for _, name := range []string{"README.md", "CHANGELOG.md", "CLAUDE.md"} {
+		files = append(files, filepath.Join(root, "plugin", name))
+	}
+	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, m := range mdLink.FindAllStringSubmatch(string(raw), -1) {
 			target := m[1]
-			if strings.Contains(target, "://") || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "mailto:") {
+			if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
 				continue
 			}
-			target, _, _ = strings.Cut(target, "#")
-			if _, err := os.Stat(filepath.Join(filepath.Dir(f), filepath.FromSlash(target))); err != nil {
+			target, anchor, _ := strings.Cut(target, "#")
+			dest := f // a link to a heading of the same page
+			if target != "" {
+				dest = filepath.Join(filepath.Dir(f), filepath.FromSlash(target))
+			}
+			if _, err := os.Stat(dest); err != nil {
 				t.Errorf("%s links to %s, which does not exist", f, m[1])
+				continue
+			}
+			if anchor == "" {
+				continue
+			}
+			page, err := os.ReadFile(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !headingAnchors(string(page))[anchor] {
+				t.Errorf("%s links to %s, which has no such heading", f, m[1])
 			}
 		}
 	}

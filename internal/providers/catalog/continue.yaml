@@ -2,7 +2,7 @@
 id: continue
 name: "Continue"
 category: agent
-docs: https://docs.continue.dev/cli
+docs: https://docs.continue.dev/cli/overview
 cli:
   command: cn
   version_args: ["--version"]
