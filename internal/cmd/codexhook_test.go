@@ -192,46 +192,19 @@ func TestCodexPreToolUse_BadFlagDenies(t *testing.T) {
 // The process watchdog answers the Codex deny object, with exit 0, when the run is still going
 // after hookWatchdog. It answers once: the decision that never returns cannot add a second object.
 func TestCodexPreToolUse_WatchdogDenies(t *testing.T) {
-	isolateHome(t)
-	prevW, prevD, prevE, prevP := hookWatchdog, hookDeadline, hookExit, hookGuardDecide
-	release := make(chan struct{})
-	hookWatchdog, hookDeadline = 150*time.Millisecond, time.Hour
-	hookGuardDecide = func(guard.Input) guard.Decision {
-		<-release
-		return guard.Decision{}
+	if k := os.Getenv(watchdogChildEnv); k != "" {
+		watchdogChild(k)
+		return
 	}
-	codes := make(chan int, 1)
-	hookExit = func(c int) { codes <- c }
-	t.Cleanup(func() {
-		close(release)
-		hookWatchdog, hookDeadline, hookExit, hookGuardDecide = prevW, prevD, prevE, prevP
-	})
-
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	code, out, stderr := runWatchdogChild(t, "TestCodexPreToolUse_WatchdogDenies", "codex", codexPayload(t, testutil.TempDir(t), "Bash", "ls"))
+	if code != 0 {
+		t.Fatalf("exit %d, want 0 (stderr %q)", code, stderr)
 	}
-	_, _ = w.WriteString(codexPayload(t, testutil.TempDir(t), "Bash", "ls"))
-	_ = w.Close()
-	prevIn := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = prevIn })
-
-	var out, errOut syncBuffer
-	go RunMain([]string{"codex-hook", "pre-tool-use"}, &out, &errOut)
-	select {
-	case code := <-codes:
-		if code != 0 {
-			t.Fatalf("exit %d, want 0", code)
-		}
-		if reason := parseCodexDeny(t, out.String()); !strings.Contains(reason, "tq did not answer within") {
-			t.Fatalf("reason=%q", reason)
-		}
-		if !strings.Contains(errOut.String(), "tq did not answer within") {
-			t.Fatalf("stderr=%q", errOut.String())
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the watchdog did not fire")
+	if reason := parseCodexDeny(t, out); !strings.Contains(reason, "tq did not answer within") {
+		t.Fatalf("reason=%q", reason)
+	}
+	if !strings.Contains(stderr, "tq did not answer within") {
+		t.Fatalf("stderr=%q", stderr)
 	}
 }
 
