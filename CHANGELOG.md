@@ -10,6 +10,16 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
   `~/clients/acme`. This is for tools that manage worktrees in a folder of their own. The repository must list the
   worktree (`git worktree add` does); a folder that only points at a client's repository stays neutral, and so does
   everything else outside the clients folders, as before.
+- The repository has a knowledge base for people and AI agents. `AGENTS.md` is the one entry file (`CLAUDE.md` and
+  `GEMINI.md` point at it); `knowledge/` holds a card per part of the software, each guarantee with its tests, and what a
+  change moves; `playbooks/` holds how recurring work is done. A test fails when a page names code,
+  a test or a page that is gone.
+
+## [0.15.0] - 2026-12-20
+
+- The Claude Code extension of VS Code can follow the client of the open folder. Set `claudeCode.claudeProcessWrapper`
+  to the full path of `tentaqles`, and the extension's Claude gets that client's account, variables and PATH, whatever
+  the VS Code profile, and starts no session without the tentaqles plugin. See "In VS Code" in `docs/how-it-works.md`.
 
 ## [0.14.1] - 2026-11-09
 

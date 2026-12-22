@@ -171,7 +171,7 @@ Every command is `tentaqles <command>`; `tq <command>` is the same thing, shorte
 | **Claude Code plugin** | Needs bash: Git Bash on Windows, which Claude Code needs there too |
 
 Any terminal app works (Windows Terminal, the VS Code terminal, iTerm2, GNOME Terminal); what matters is the shell
-inside it.
+inside it. The Claude Code extension of VS Code needs [one setting](docs/how-it-works.md#in-vs-code).
 
 ## How it compares
 
@@ -204,6 +204,7 @@ not a sandbox. The [threat model](docs/threat-model.md) says exactly what it doe
 
 ## Contributing
 
-The code is Go; [CLAUDE.md](CLAUDE.md) maps the packages and lists the tests that guard each promise above.
+The code is Go. Start at [AGENTS.md](AGENTS.md), whether you are a person or an AI agent: it routes to a card for every
+package, the tests that guard each promise above, and a playbook for each kind of change.
 `go test ./...` runs the suite; the plugin's tests are `PYTHONPATH=plugin python -m pytest plugin/tests -q`.
 Releases follow [docs/RELEASING.md](docs/RELEASING.md).

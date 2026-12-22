@@ -151,6 +151,30 @@ It writes no permission setting.
 `tentaqles run` refuses to start a Claude session in a client whose config has no enabled tentaqles plugin, so no
 session there runs without the check.
 
+### In VS Code
+
+The Claude Code extension doesn't start from a terminal, so the shell hook never reaches it: on its own it signs in to
+the same account in every folder. Its setting `claudeCode.claudeProcessWrapper` starts Claude through another program;
+give it the full path of `tentaqles` (`(Get-Command tentaqles).Source` in PowerShell, `command -v tentaqles` elsewhere),
+in the user settings of each VS Code profile you use:
+
+```json
+"claudeCode.claudeProcessWrapper": "C:\\Users\\you\\AppData\\Local\\tentaqles\\bin\\tentaqles.exe"
+```
+
+Reload the window. From then on the folder VS Code has open chooses the client, as in a terminal: its Claude account,
+variables and PATH, and no session without the tentaqles plugin. The VS Code profile doesn't matter, nor does what
+`claudeCode.environmentVariables` says about a client. The extension's own permission modes and prompts stay as you set
+them; tentaqles adds no flag.
+
+- A folder of no client runs Claude with your own login, `~/.claude`. A client folder whose manifest can't be read
+  starts nothing.
+- The extension runs two things from your home folder, which names no client: a gateway sign-in, and the sign-out of a
+  folder you haven't trusted. tentaqles refuses both; use the client's terminal.
+- With any process wrapper set, the extension turns a few of its own extras off, such as letting Claude read your
+  integrated terminals.
+- The extension ignores both settings in a folder's `.vscode/settings.json`.
+
 ## Codex
 
 A client that uses the OpenAI Codex CLI has its own Codex home, `~/.tentaqles/identities/<client>/codex`, which
