@@ -38,9 +38,12 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Unsetenv("CLAUDECODE")
 	reachDetectShells = func(hooks.Profiles) []hooks.Shell { return nil }
-	if r, w, err := os.Pipe(); err == nil {
-		_ = w.Close()
-		os.Stdin = r
+	// The child of a watchdog test keeps its stdin: the parent writes the hook payload there.
+	if os.Getenv(watchdogChildEnv) == "" {
+		if r, w, err := os.Pipe(); err == nil {
+			_ = w.Close()
+			os.Stdin = r
+		}
 	}
 	envplan.StubSource = os.Executable // the mask stubs the tests run are this binary
 	os.Exit(testutil.HomeRun(m))

@@ -4,6 +4,9 @@ Notable changes to the Tentaqles plugin. Versions follow [semver](https://semver
 
 ## [Unreleased]
 
+- `scripts/tq_hook.sh` stops a tq that has not answered at 8 seconds (was 7) and kills it at 9, two seconds after tq's
+  own watchdog, so a slow process start no longer hides tq's reason behind `status 143`.
+
 - The README describes the session-start preamble in full; a comment in `scripts/tq_hook.sh` no longer names a
   removed plan step. No behaviour change.
 

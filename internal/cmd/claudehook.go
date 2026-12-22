@@ -125,8 +125,14 @@ func sessionStart(in io.Reader, out io.Writer, configVar string) {
 }
 
 func doctorDeps(cwd string) doctor.Deps {
-	return doctor.Deps{Env: os.LookupEnv, Cwd: cwd, RunGit: gitcfg.RunGit, RunGitIn: gitcfg.RunGitIn, LookPath: exec.LookPath}
+	return doctor.Deps{Env: os.LookupEnv, Cwd: cwd, RunGit: hookRunGit, RunGitIn: hookRunGitIn, LookPath: exec.LookPath}
 }
+
+// hookRunGit and hookRunGitIn are the git calls of the hook's checks; tests count them.
+var (
+	hookRunGit   = gitcfg.RunGit
+	hookRunGitIn = gitcfg.RunGitIn
+)
 
 // renderSessionStart is the preamble: the client, its language, its git and cloud identity, the config
 // home configVar (CLAUDE_CONFIG_DIR or CODEX_HOME) at expectedDir, and what the hook checks.
@@ -201,8 +207,10 @@ within the hook deadline are denied as BLOCKED [tq/guard-error].`,
 }
 
 // hookDeadline bounds one decision, well under the plugin's 15 s hook timeout (a harness runs a
-// call whose hook it killed). Tests lower it.
-var hookDeadline = 6 * time.Second
+// call whose hook it killed). The watchdog answers a second later, and tq_hook.sh stops tq two
+// seconds after that, so a slow process start (Windows) still leaves tq time to give its own
+// reason. Tests lower it.
+var hookDeadline = 5 * time.Second
 
 // hookDecideTestHook runs at the start of every decision when a test sets it (a decision that
 // spins, to prove the deadline and the watchdog end the process). Nil in tq.
@@ -379,7 +387,13 @@ func gatherGuardInput(cwd, cmdline string) (guard.Input, resolve.Result, error) 
 	if err != nil {
 		return guard.Input{}, resolve.Result{}, err
 	}
-	rep := doctor.RunForCwd(cfg, doctorDeps(cwd))
+	deps := doctorDeps(cwd)
+	if !mentionsGit(cmdline) {
+		// The git email matters only to the git rules: a command with no git in it skips the
+		// lookup, a process start that costs a tenth of a second or more on Windows.
+		deps.RunGit, deps.RunGitIn = nil, nil
+	}
+	rep := doctor.RunForCwd(cfg, deps)
 	in := guard.Input{Command: cmdline, Findings: rep.Codes(), ActualEmail: rep.ActualEmail}
 	ws := rep.Result.Workspace
 	if ws == nil {
@@ -405,6 +419,12 @@ func gatherGuardInput(cwd, cmdline string) (guard.Input, resolve.Result, error) 
 		in.ActualGHUser = lookupGHUser(envplan.Desired(ws))
 	}
 	return in, rep.Result, nil
+}
+
+// mentionsGit reports whether git appears anywhere in the command, in any case. It is loose on
+// purpose: a false yes only costs the email lookup, a false no would skip it for a real git call.
+func mentionsGit(cmdline string) bool {
+	return strings.Contains(strings.ToLower(cmdline), "git")
 }
 
 // effectiveBlocked is the union of the manifest's top-level, git and cloud blocked-command

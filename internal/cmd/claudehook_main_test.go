@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tentaqles/tentaqles/internal/guard"
 	"github.com/tentaqles/tentaqles/internal/testutil"
 )
 
 // The deadlines are ordered under the shortest harness hook timeout (Claude
 // Code 15 s in the plugin's hooks.json):
-// decision deadline < process watchdog < tq_hook.sh's
-// watchdog (+1 s for its kill) < the harness timeout, with a margin. A
+// decision deadline < process watchdog, then two seconds of room for tq's
+// start before tq_hook.sh's TERM, whose KILL a second later stays under the
+// harness timeout with a margin. A
 // harness kills a slow hook and RUNS the call, so raising any of these past
 // the harness timeout must fail here.
 func TestHookDeadlinesUnderHarnessTimeouts(t *testing.T) {
@@ -60,22 +60,21 @@ func TestHookDeadlinesUnderHarnessTimeouts(t *testing.T) {
 		t.Fatal("no _tq_deadline in tq_hook.sh")
 	}
 	n, _ := strconv.Atoi(string(m[1]))
-	wrapper := time.Duration(n)*time.Second + time.Second // its TERM, then KILL a second later
+	term := time.Duration(n) * time.Second // the wrapper's TERM; its KILL follows a second later
 
+	// tq's timers count from its own start, the wrapper's from launching it: startup is the room
+	// a slow process start (Windows, an antivirus scan) has before the wrapper's TERM would land
+	// ahead of tq's own deny and leave only a bare exit status.
+	const startup = 2 * time.Second
 	const margin = 5 * time.Second
-	steps := []struct {
-		name string
-		d    time.Duration
-	}{
-		{"hookDeadline", hookDeadline},
-		{"hookWatchdog", hookWatchdog},
-		{"tq_hook.sh _tq_deadline (+1 s)", wrapper},
-		{"harness timeout - margin", harness - margin},
+	if hookDeadline >= hookWatchdog {
+		t.Errorf("hookDeadline (%s) must be below hookWatchdog (%s)", hookDeadline, hookWatchdog)
 	}
-	for i := 1; i < len(steps); i++ {
-		if steps[i-1].d >= steps[i].d {
-			t.Errorf("%s (%s) must be below %s (%s)", steps[i-1].name, steps[i-1].d, steps[i].name, steps[i].d)
-		}
+	if hookWatchdog+startup > term {
+		t.Errorf("hookWatchdog (%s) + %s startup room must not pass tq_hook.sh's TERM at _tq_deadline (%s)", hookWatchdog, startup, term)
+	}
+	if kill := term + time.Second; kill > harness-margin {
+		t.Errorf("tq_hook.sh's KILL (%s) must not pass the harness timeout (%s) minus %s", kill, harness, margin)
 	}
 }
 
@@ -138,44 +137,12 @@ func TestRunMainHookErrorsDeny(t *testing.T) {
 // hookWatchdog, whatever holds it (here a decision that never returns and a
 // decision deadline set far out).
 func TestRunMainWatchdogDenies(t *testing.T) {
-	isolateHome(t)
-	prevW, prevD, prevE, prevP := hookWatchdog, hookDeadline, hookExit, hookGuardDecide
-	release := make(chan struct{})
-	hookWatchdog, hookDeadline = 150*time.Millisecond, time.Hour
-	hookGuardDecide = func(guard.Input) guard.Decision {
-		<-release
-		return guard.Decision{}
+	if k := os.Getenv(watchdogChildEnv); k != "" {
+		watchdogChild(k)
+		return
 	}
-	codes := make(chan int, 1)
-	hookExit = func(c int) { codes <- c }
-	t.Cleanup(func() {
-		close(release)
-		hookWatchdog, hookDeadline, hookExit, hookGuardDecide = prevW, prevD, prevE, prevP
-	})
-	prevExit := exitFunc
-	exitFunc = func(int) {}
-	t.Cleanup(func() { exitFunc = prevExit })
-
-	dir := testutil.TempDir(t)
-	stdin := hookPayloadFor(t, dir, "ls")
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = w.WriteString(stdin)
-	_ = w.Close()
-	prevIn := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = prevIn })
-
-	var out, errOut syncBuffer
-	go RunMain([]string{"claude-hook", "pre-tool-use"}, &out, &errOut)
-	select {
-	case code := <-codes:
-		if code != 2 || !strings.Contains(errOut.String(), "tq did not answer within") {
-			t.Fatalf("code=%d err=%q", code, errOut.String())
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the watchdog did not fire")
+	code, _, stderr := runWatchdogChild(t, "TestRunMainWatchdogDenies", "claude", hookPayloadFor(t, testutil.TempDir(t), "ls"))
+	if code != 2 || !strings.Contains(stderr, "tq did not answer within") {
+		t.Fatalf("code=%d err=%q", code, stderr)
 	}
 }

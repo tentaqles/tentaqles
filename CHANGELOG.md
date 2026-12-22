@@ -5,6 +5,10 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- The hook answers faster and says why when it is slow. A command with no `git` in it no longer runs `git config`
+  (about a tenth of a second per call on Windows). The decision deadline is 5 seconds and tq's watchdog 6, so tq's own
+  deny with its reason lands before the plugin script stops it at 8; before, both fired at 7 seconds, and a slow
+  process start left only `tq exited with status 143`.
 - A git worktree kept outside the clients folders is now its repository's client: a terminal, `tentaqles run .` and the
   hooks in `~/somewhere/feature` carry acme's identity when that folder is a worktree of a repository under
   `~/clients/acme`. This is for tools that manage worktrees in a folder of their own. The repository must list the

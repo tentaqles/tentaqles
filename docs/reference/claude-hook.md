@@ -105,14 +105,17 @@ A call tq cannot judge is denied as `BLOCKED [tq/guard-error]: <why>; tq denies 
 - tq cannot read its registry of clients folders (`~/.tentaqles/config.yaml`);
 - the folder holds a client marker whose manifest cannot be read or is not valid;
 - the decision panics;
-- the decision takes longer than 6 seconds;
-- the tq process is still running 7 seconds after it started (its own watchdog), or the command fails before it
+- the decision takes longer than 5 seconds;
+- the tq process is still running 6 seconds after it started (its own watchdog), or the command fails before it
   decides (an unknown flag, say);
-- the script sees tq exit with anything other than 0 or 2, or stops it: `tq_hook.sh` stops tq at 7 seconds and kills
-  it at 8;
+- the script sees tq exit with anything other than 0 or 2, or stops it: `tq_hook.sh` stops tq at 8 seconds and kills
+  it at 9. The two seconds after tq's watchdog leave room for a slow process start (Windows), so tq gives its own
+  reason rather than a bare exit status;
 - tq is not installed or cannot run: the script denies every shell command and says where to install it.
 
 Every deadline is under the plugin's 15-second hook timeout, because Claude Code runs a call whose hook it killed.
+
+A command with no `git` in it is decided without running git: the email lookup serves only the git rules.
 
 ### What it lets through
 

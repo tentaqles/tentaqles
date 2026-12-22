@@ -13,7 +13,8 @@ verified: 723b6558
 
 Both agents fail open. Claude Code runs a call whose hook it had to kill; Codex allows anything that is not one deny
 object. So there are nested clocks (the decision, the process and, for Claude Code, the script), each longer than the
-one inside it and all under the agent's own timeout, and every error path answers a deny. The plugin holds no rules, so
+one inside it and all under the agent's own timeout, and every error path answers a deny. The script's clock starts
+before the process does, so it leaves two seconds more: on a slow start, tq's own reason still arrives first. The plugin holds no rules, so
 a new rule ships with the CLI. It never takes the binary's location from a variable, because an agent can set
 variables.
 

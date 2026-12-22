@@ -10,7 +10,47 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/tentaqles/tentaqles/internal/guard"
 )
+
+// watchdogChildEnv makes the test binary the child of a watchdog test (claude or codex).
+const watchdogChildEnv = "TQ_TEST_WATCHDOG_CHILD"
+
+// watchdogChild is the child half of the RunMain watchdog tests: a decision that never returns,
+// a decision deadline that never comes, and a 150 ms watchdog, so only the watchdog can answer.
+// It runs in its own process: in the test process the stuck goroutine would outlive the test and
+// later call another test's exit seam.
+func watchdogChild(kind string) {
+	hookWatchdog, hookDeadline = 150*time.Millisecond, time.Hour
+	hookGuardDecide = func(guard.Input) guard.Decision { select {} }
+	os.Exit(RunMain([]string{kind + "-hook", "pre-tool-use"}, os.Stdout, os.Stderr))
+}
+
+// runWatchdogChild re-runs this test binary as the child of test, with stdin as the hook
+// payload, and returns its exit code, stdout and stderr. A child still running after 15 s fails
+// the test.
+func runWatchdogChild(t *testing.T, test, kind, stdin string) (int, string, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+test+"$", "-test.count=1")
+	c.Env = append(os.Environ(), watchdogChildEnv+"="+kind)
+	c.Stdin = strings.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	c.Stdout, c.Stderr = &stdout, &stderr
+	err := c.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("the hook did not end within 15 s (stderr %q)", stderr.String())
+	}
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return code, stdout.String(), stderr.String()
+}
 
 // spin keeps the injected loops running for the whole child process.
 var spin atomic.Bool
