@@ -74,17 +74,17 @@ func TestAdd_ClientFlagAndYes(t *testing.T) {
 // keeping the rest of the file.
 func TestRemove_HandListedIdentity(t *testing.T) {
 	base := newBase(t)
-	root := writeClient(t, base, "yduqs", "git: { provider: azure-devops, email: me@yduqs.example }\nidentities: { claude: {}, gh: {} }\ncloud: { provider: azure }\nstack: [spark] # kept\n")
+	root := writeClient(t, base, "acme", "git: { provider: azure-devops, email: me@acme.example }\nidentities: { claude: {}, gh: {} }\ncloud: { provider: azure }\nstack: [spark] # kept\n")
 	chdir(t, root)
 	out, err := runChange(t, "yes\n", "remove", "gh")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	m := readManifest(t, "yduqs")
+	m := readManifest(t, "acme")
 	if slices.Contains(m.Scope(), "gh") || !slices.Contains(m.Scope(), "azure-devops") || !slices.Contains(m.Scope(), "az") {
 		t.Fatalf("scope: %v", m.Scope())
 	}
-	if !strings.Contains(string(mustRead(t, paths.ManifestPath("yduqs"))), "# kept") {
+	if !strings.Contains(string(mustRead(t, paths.ManifestPath("acme"))), "# kept") {
 		t.Fatal("a hand-written comment was lost")
 	}
 	if !strings.Contains(out, "gh is no longer in this client's scope") {

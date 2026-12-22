@@ -43,31 +43,31 @@ func TestPluginForeignPath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	own := filepath.ToSlash(filepath.Join(paths.IdentityDir("uplabs", "claude"), "plugins", "cache", "m", "tentaqles", "0.11.0"))
-	foreign := filepath.ToSlash(filepath.Join(paths.IdentityDir("dirtybird", "claude"), "plugins", "cache", "m", "aws", "2.0.2"))
-	write("uplabs", `{"version":2,"plugins":{
+	own := filepath.ToSlash(filepath.Join(paths.IdentityDir("globex", "claude"), "plugins", "cache", "m", "tentaqles", "0.11.0"))
+	foreign := filepath.ToSlash(filepath.Join(paths.IdentityDir("acme", "claude"), "plugins", "cache", "m", "aws", "2.0.2"))
+	write("globex", `{"version":2,"plugins":{
 	  "tentaqles@m":[{"version":"0.11.0","installPath":"`+own+`"}],
 	  "aws@m":[{"version":"2.0.2","installPath":"`+foreign+`"}],
 	  "shared@m":[{"version":"1.0.0","installPath":"C:/Users/x/.claude/plugins/cache/m/shared/1.0.0"}]}}`)
-	write("dirtybird", `{"version":2,"plugins":{"aws@m":[{"version":"2.0.2","installPath":"`+foreign+`"}]}}`)
+	write("acme", `{"version":2,"plugins":{"aws@m":[{"version":"2.0.2","installPath":"`+foreign+`"}]}}`)
 
 	var got []Finding
 	add := func(level, code, ws, msg, fix string) {
 		got = append(got, Finding{Level: level, Code: code, Workspace: ws, Msg: msg, Fix: fix})
 	}
-	pluginForeignPath([]string{"dirtybird", "uplabs"}, add)
+	pluginForeignPath([]string{"acme", "globex"}, add)
 
-	// dirtybird's record points into its own dir: nothing. uplabs has two
+	// acme's record points into its own dir: nothing. globex has two
 	// records that live elsewhere: one in another identity, one in ~/.claude.
 	if len(got) != 2 {
 		t.Fatalf("findings = %+v", got)
 	}
 	for _, f := range got {
-		if f.Code != "plugin-foreign-path" || f.Workspace != "uplabs" || f.Level != "warn" || f.Fix == "" {
+		if f.Code != "plugin-foreign-path" || f.Workspace != "globex" || f.Level != "warn" || f.Fix == "" {
 			t.Fatalf("%+v", f)
 		}
 	}
-	if !strings.Contains(got[0].Msg, "aws@m") || !strings.Contains(got[0].Msg, "dirtybird") {
+	if !strings.Contains(got[0].Msg, "aws@m") || !strings.Contains(got[0].Msg, "acme") {
 		t.Fatalf("message must name the plugin and the identity it points into: %q", got[0].Msg)
 	}
 	if !strings.Contains(got[1].Msg, "shared@m") {
