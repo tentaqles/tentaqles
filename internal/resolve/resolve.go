@@ -25,8 +25,9 @@ type Workspace struct {
 type Result struct {
 	Workspace *Workspace
 	Reason    string
-	// Name is the client folder cwd is in under a base, "" outside every base and at a base
-	// root; set whatever the outcome.
+	// Name is the client folder cwd is in under a base (for a git worktree outside the bases,
+	// the one its repository is in), "" outside every base and at a base root; set whatever
+	// the outcome.
 	Name string
 	// Unreadable is set (with Workspace nil) when the folder carries tq's marker but tq cannot
 	// read a usable manifest for it.
@@ -55,9 +56,28 @@ func Resolve(cwd string, cfg *registry.Config) Result {
 	return r
 }
 
-// folder is the client folder cwd is in under a base: nb is the base (normalized), root the
-// folder and name its name. name is "" when cwd is in no folder, with reason saying why.
+// outsideBases is the reason of a folder under no clients folder.
+const outsideBases = "outside any base"
+
+// folder is the client folder cwd belongs to: nb is the base (normalized), root the folder and
+// name its name. name is "" when cwd is in no folder, with reason saying why. A folder under a
+// base is the client folder it is in. A folder outside every base that is a linked git worktree
+// is the client folder its repository is in (worktreeRepo); anything else outside is neutral.
 func folder(cwd string, cfg *registry.Config) (nb, root, name, reason string) {
+	nb, root, name, reason = under(cwd, cfg)
+	if reason != outsideBases {
+		return nb, root, name, reason
+	}
+	if repo := worktreeRepo(cwd); repo != "" {
+		if b, r, n, _ := under(repo, cfg); n != "" {
+			return b, r, n, ""
+		}
+	}
+	return "", "", "", outsideBases
+}
+
+// under is the client folder that path is in under a base, as folder returns it.
+func under(cwd string, cfg *registry.Config) (nb, root, name, reason string) {
 	c := norm(cwd)
 	// The case-preserving form of cwd recovers the on-disk casing of the name; the comparison
 	// uses the normalized form.
@@ -84,7 +104,7 @@ func folder(cwd string, cfg *registry.Config) (nb, root, name, reason string) {
 		n := strings.SplitN(rel, string(filepath.Separator), 2)[0]
 		return b0, filepath.Join(b0, n), n, ""
 	}
-	return "", "", "", "outside any base"
+	return "", "", "", outsideBases
 }
 
 // sameName compares a marker's client with the folder name the way the filesystem compares

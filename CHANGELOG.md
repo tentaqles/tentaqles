@@ -9,6 +9,11 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
   (about a tenth of a second per call on Windows). The decision deadline is 5 seconds and tq's watchdog 6, so tq's own
   deny with its reason lands before the plugin script stops it at 8; before, both fired at 7 seconds, and a slow
   process start left only `tq exited with status 143`.
+- A git worktree kept outside the clients folders is now its repository's client: a terminal, `tentaqles run .` and the
+  hooks in `~/somewhere/feature` carry acme's identity when that folder is a worktree of a repository under
+  `~/clients/acme`. This is for tools that manage worktrees in a folder of their own. The repository must list the
+  worktree (`git worktree add` does); a folder that only points at a client's repository stays neutral, and so does
+  everything else outside the clients folders, as before.
 - The repository has a knowledge base for people and AI agents. `AGENTS.md` is the one entry file (`CLAUDE.md` and
   `GEMINI.md` point at it); `knowledge/` holds a card per part of the software, each guarantee with its tests, and what a
   change moves; `playbooks/` holds how recurring work is done. A test fails when a page names code,

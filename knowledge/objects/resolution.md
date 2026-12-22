@@ -24,6 +24,10 @@ manifest does not load: it must not fall back to neutral, because that would qui
 - The marker, the folder and the manifest must agree on the name; `internal/resolve/resolve.go#Result` carries why not.
 - `TQ_HOME` moves the whole state folder (`internal/paths/paths.go#Home`).
 
+- A git worktree kept outside every clients folder is its repository's client
+  (`internal/resolve/worktree.go#worktreeRepo`), when the repository lists it and the two name each other. Inside a
+  clients folder, the folder still decides.
+
 ## Connected to
 
 - **Reads:** [client](client.md), [manifest](manifest.md)

@@ -233,6 +233,27 @@ func TestRunDotResolvesCwd(t *testing.T) {
 	}
 }
 
+// tentaqles run . in a git worktree kept outside the clients folders (Orca's, say) is the client
+// its repository is in, with that client's Claude config home.
+func TestRunDotResolvesWorktree(t *testing.T) {
+	root := mkLaunchWS(t, "acme")
+	wt := filepath.Join(testutil.TempDir(t), "feature")
+	testutil.LinkedWorktree(t, filepath.Join(root, "app"), wt)
+	chdir(t, wt)
+	t.Setenv("CLAUDE_CONFIG_DIR", "/other/client")
+	calls := fakeExec(t)
+	if out, err := runTq(t, "run", ".", "--", "claude"); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	c := (*calls)[0]
+	if c.env["TQ_WS"] != "acme" {
+		t.Fatalf("want acme's identity in its worktree: TQ_WS=%q", c.env["TQ_WS"])
+	}
+	if got := c.env["CLAUDE_CONFIG_DIR"]; !samePathT(got, paths.IdentityDir("acme", "claude")) {
+		t.Fatalf("CLAUDE_CONFIG_DIR=%q, want acme's", got)
+	}
+}
+
 // From a Claude Code session in the client's folder, tentaqles run <its name> and tentaqles run . launch with
 // its identity and without the bypass flag.
 func TestRunFromAgentSession(t *testing.T) {
