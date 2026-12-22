@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
 	"testing"
 
@@ -33,15 +32,9 @@ func TestMain(m *testing.M) {
 	if ok, code := testutil.FakeMain(); ok {
 		os.Exit(code)
 	}
-	// tq itself, for a test that runs a real shell hook (TQ_TEST_BE_TQ=1).
+	// tq itself, for a test that runs a real shell hook or an editor launch (TQ_TEST_BE_TQ=1).
 	if os.Getenv("TQ_TEST_BE_TQ") == "1" {
-		root := NewRoot()
-		root.SetArgs(os.Args[1:])
-		if err := root.Execute(); err != nil {
-			fmt.Fprintln(os.Stderr, "tq:", err)
-			os.Exit(1)
-		}
-		os.Exit(0)
+		os.Exit(RunMain(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	_ = os.Unsetenv("CLAUDECODE")
 	reachDetectShells = func(hooks.Profiles) []hooks.Shell { return nil }

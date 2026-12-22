@@ -12,8 +12,8 @@
         "source": "git-subdir",
         "url": "https://github.com/tentaqles/tentaqles.git",
         "path": "plugin",
-        "ref": "v0.10.0",
-        "sha": "0f981a95711c042a2b4a1a1ec559ab222f391205"
+        "ref": "v0.15.0",
+        "sha": "8e1594aa7ba2cb43bb276d66cf3c08a31ecd4239"
       },
       "description": "The Tentaqles identity check for Claude Code: blocks a git, gh or cloud command that would run under another client's identity, and states the client at session start."
     }

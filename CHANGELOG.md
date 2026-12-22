@@ -9,6 +9,16 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
   (about a tenth of a second per call on Windows). The decision deadline is 5 seconds and tq's watchdog 6, so tq's own
   deny with its reason lands before the plugin script stops it at 8; before, both fired at 7 seconds, and a slow
   process start left only `tq exited with status 143`.
+- The repository has a knowledge base for people and AI agents. `AGENTS.md` is the one entry file (`CLAUDE.md` and
+  `GEMINI.md` point at it); `knowledge/` holds a card per part of the software, each guarantee with its tests, and what a
+  change moves; `playbooks/` holds how recurring work is done. A test fails when a page names code,
+  a test or a page that is gone.
+
+## [0.15.0] - 2026-12-20
+
+- The Claude Code extension of VS Code can follow the client of the open folder. Set `claudeCode.claudeProcessWrapper`
+  to the full path of `tentaqles`, and the extension's Claude gets that client's account, variables and PATH, whatever
+  the VS Code profile, and starts no session without the tentaqles plugin. See "In VS Code" in `docs/how-it-works.md`.
 
 ## [0.14.1] - 2026-11-09
 
