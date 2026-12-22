@@ -5,6 +5,8 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-21
+
 - The hook answers faster and says why when it is slow. A command with no `git` in it no longer runs `git config`
   (about a tenth of a second per call on Windows). The decision deadline is 5 seconds and tq's watchdog 6, so tq's own
   deny with its reason lands before the plugin script stops it at 8; before, both fired at 7 seconds, and a slow

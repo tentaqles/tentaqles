@@ -20,7 +20,7 @@ _self_dir="$(cd "$(dirname "$_this")" && pwd)"
 CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname "$_self_dir")}"
 export CLAUDE_PLUGIN_ROOT
 
-INSTALL_URL="https://github.com/tentaqles/tentaqles#install"
+INSTALL_URL="https://github.com/tentaqles/tentaqles#get-started"
 
 _event="${1:-}"
 case "$_event" in
