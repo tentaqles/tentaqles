@@ -14,7 +14,7 @@ func sample() envplan.Ops {
 	return envplan.Ops{
 		Changed: true,
 		Set: map[string]string{
-			"CLAUDE_CONFIG_DIR": `C:\Users\re nato\it's\claude`,
+			"CLAUDE_CONFIG_DIR": `C:\Users\dev user\it's\claude`,
 			"TQ_WS":             "acme",
 			"WEIRD":             `a"b$c` + "`d",
 		},

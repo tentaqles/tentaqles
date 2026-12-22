@@ -124,7 +124,7 @@ func TestValidate_RefusesBadAnswers(t *testing.T) {
 }
 
 func TestGitNameFor(t *testing.T) {
-	if got := GitNameFor(" Renato ", "me@acme.com"); got != "Renato" {
+	if got := GitNameFor(" Ada ", "me@acme.com"); got != "Ada" {
 		t.Errorf("global name: %q", got)
 	}
 	if got := GitNameFor("", "first.last@acme.com"); got != "first.last" {
