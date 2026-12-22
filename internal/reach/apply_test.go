@@ -109,16 +109,16 @@ func TestChange_BareValues(t *testing.T) {
 // A client on Azure DevOps with gh listed by hand: tentaqles remove gh drops it, and the rest of the
 // file stays.
 const handManifest = `schema: tentaqles-client-v2
-client: yduqs
+client: acme
 git:
     provider: azure-devops
-    email: me@yduqs.example
+    email: me@acme.example
 identities:
     claude: {}
     gh: {}
 cloud:
     provider: azure
-    expected: DEV-BI # kept by hand
+    expected: DEV-DATA # kept by hand
 `
 
 func TestEdit_DropsAHandListedIdentity(t *testing.T) {
@@ -143,7 +143,7 @@ func TestEdit_DropsAHandListedIdentity(t *testing.T) {
 	if !slices.Equal(removed, []string{"gh"}) || !strings.Contains(strings.Join(changes, "|"), "removed gh") {
 		t.Errorf("removed %v changes %v", removed, changes)
 	}
-	if !strings.Contains(string(out), "# kept by hand") || !strings.Contains(string(out), "DEV-BI") {
+	if !strings.Contains(string(out), "# kept by hand") || !strings.Contains(string(out), "DEV-DATA") {
 		t.Errorf("a hand-written line was lost:\n%s", out)
 	}
 	// Dropping what the client does not hold is an error, and nothing is built.

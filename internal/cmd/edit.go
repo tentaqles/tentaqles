@@ -50,7 +50,7 @@ func newChangeCmd(add bool) *cobra.Command {
 			"It works on the client of the current folder, or --client (a name or a folder). It lists every change\n" +
 			"and waits for a typed yes (--yes skips that), then rewrites the manifest and renders the client's files.\n" +
 			"It refuses to run from inside a Claude Code session.",
-		Example: "  tentaqles add git azure-devops\n  tentaqles add cloud aws\n  tentaqles remove gh --client yduqs\n" +
+		Example: "  tentaqles add git azure-devops\n  tentaqles add cloud aws\n  tentaqles remove gh --client acme\n" +
 			"  tentaqles add browser chrome \"Profile 2\"\n  tentaqles add email dev@acme.example\n  tentaqles add language pt-BR\n  tentaqles add task\n  tentaqles add codex --client personal",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {

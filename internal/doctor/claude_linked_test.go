@@ -10,7 +10,7 @@ import (
 )
 
 // Two identities whose claude/plugins directories are links to one shared
-// directory (seen on a real machine: dirtybird and uplabs both linked to
+// directory (for example, acme and globex both linked to
 // ~/.claude/plugins). Every install from either identity rewrites the same
 // installed_plugins.json, so "foreign path" is the wrong diagnosis; the link
 // itself is the finding, once per identity.
