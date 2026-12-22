@@ -1,4 +1,4 @@
 set "AZURE_CONFIG_DIR="
 set "GH_CONFIG_DIR="
-set "CLAUDE_CONFIG_DIR=C:\Users\re nato\it's\claude"
+set "CLAUDE_CONFIG_DIR=C:\Users\dev user\it's\claude"
 set "TQ_WS=acme"

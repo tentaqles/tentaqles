@@ -43,12 +43,12 @@ func readFile(t *testing.T, p string) string {
 }
 
 const twoIncludeIf = "[user]\n" +
-	"\tname = Renato\n" +
+	"\tname = Ada\n" +
 	"\temail = me@corp.com\n" +
-	"[includeIf \"gitdir:C:/repos/alpha/\"]\n" +
-	"\tpath = C:/repos/alpha/.gitconfig-tentaqles\n" +
-	"[includeIf \"gitdir/i:C:/repos/beta with space/\"]\n" +
-	"\tpath = C:/repos/beta with space/.gitconfig-tentaqles\n" +
+	"[includeIf \"gitdir:C:/clients/alpha/\"]\n" +
+	"\tpath = C:/clients/alpha/.gitconfig-tentaqles\n" +
+	"[includeIf \"gitdir/i:C:/clients/beta with space/\"]\n" +
+	"\tpath = C:/clients/beta with space/.gitconfig-tentaqles\n" +
 	"[include]\n" +
 	"\tpath = ~/.gitconfig-tentaqles\n" +
 	"\tpath = /nope/missing.gitconfig\n"
@@ -60,8 +60,8 @@ func TestListIncludeIf_ParsesCondAndPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []IncludeIf{
-		{Cond: "gitdir:C:/repos/alpha/", Path: "C:/repos/alpha/.gitconfig-tentaqles"},
-		{Cond: "gitdir/i:C:/repos/beta with space/", Path: "C:/repos/beta with space/.gitconfig-tentaqles"},
+		{Cond: "gitdir:C:/clients/alpha/", Path: "C:/clients/alpha/.gitconfig-tentaqles"},
+		{Cond: "gitdir/i:C:/clients/beta with space/", Path: "C:/clients/beta with space/.gitconfig-tentaqles"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d entries: %+v", len(got), got)
@@ -93,13 +93,13 @@ func TestListIncludeIf_SkipsTqManagedIncludeFile(t *testing.T) {
 	}
 	t.Setenv("HOME", h)
 	// git --null form: <origin>\0<key>\n<value>\0 per entry.
-	out := "file:" + filepath.Join(h, ".gitconfig") + "\x00includeif.gitdir:C:/repos/alpha/.path\nC:/repos/alpha/.gitconfig-tentaqles\x00" +
-		"file:" + IncludeFile() + "\x00includeif.gitdir:C:/repos/beta/.path\nC:/repos/beta/.gitconfig-tentaqles\x00"
+	out := "file:" + filepath.Join(h, ".gitconfig") + "\x00includeif.gitdir:C:/clients/alpha/.path\nC:/clients/alpha/.gitconfig-tentaqles\x00" +
+		"file:" + IncludeFile() + "\x00includeif.gitdir:C:/clients/beta/.path\nC:/clients/beta/.gitconfig-tentaqles\x00"
 	got, err := ListIncludeIf(func(...string) (string, error) { return out, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Cond != "gitdir:C:/repos/alpha/" {
+	if len(got) != 1 || got[0].Cond != "gitdir:C:/clients/alpha/" {
 		t.Fatalf("%+v", got)
 	}
 }

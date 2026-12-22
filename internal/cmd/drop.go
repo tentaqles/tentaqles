@@ -28,7 +28,7 @@ func newDropCmd() *cobra.Command {
 			"stay; the folder is deleted only when nothing else is left in it.\n\n" +
 			"It names the client, lists everything it deletes and waits for the client's name typed back (--yes\n" +
 			"skips that). It refuses to run from inside a Claude Code session.",
-		Example: "  tentaqles drop acme\n  tentaqles drop C:\\repos\\acme",
+		Example: "  tentaqles drop acme\n  tentaqles drop ./acme",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if insideAgent() {

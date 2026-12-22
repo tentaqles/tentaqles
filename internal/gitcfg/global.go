@@ -16,7 +16,7 @@ type Run = func(args ...string) (string, error)
 
 // IncludeIf is one `[includeIf "<Cond>"] path = <Path>` block of the global git
 // config. Cond is the raw condition git stores as the subsection name, e.g.
-// `gitdir:C:/repos/acme/` (case-sensitive) or `gitdir/i:C:/repos/x/`.
+// `gitdir:C:/clients/acme/` (case-sensitive) or `gitdir/i:C:/clients/x/`.
 type IncludeIf struct {
 	Cond string
 	Path string

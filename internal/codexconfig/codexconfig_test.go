@@ -31,8 +31,8 @@ const (
 	goldenProbeSession0 = "sha256:05f29db59d267cb0516cf6cda7f2752877987f510a8b7b7457e5eab353852729"
 	goldenProbeSession1 = "sha256:a6907cc080d5e02e71cdaf1f5c38043ee45cab750a2c08fff6c1413f9ea14367"
 
-	// The config.toml path the Codex probe reported (its scratch CODEX_HOME was ...\codex-hash\home).
-	codexProbePath = `C:\Users\renato\AppData\Local\Temp\claude\9afa00c4d4304694\f46b45f1-a213-49f8-9684-a79dbe4146e1\scratchpad\codex-hash\home\config.toml`
+	// A config.toml path in the form the Codex probe reported it: absolute, with backslashes.
+	codexProbePath = `C:\codex-home\config.toml`
 )
 
 // codexProbeConfig is the config the probe ran against (home2). Group and handler indexes

@@ -15,7 +15,7 @@
     {"name":"read-only git exempt from email drift","command":"git status","client":"acme","expected_email":"dev@acme.com","actual_email":"me@other.com","expect":{"tq":{"block":false},"fallback":{"block":false}}},
     {"name":"git log with flags exempt","command":"git --no-pager log -3","client":"acme","expected_email":"dev@acme.com","actual_email":"me@other.com","expect":{"tq":{"block":false},"fallback":{"block":false}}},
     {"name":"unknown actual email allowed","command":"git commit -m x","client":"acme","expected_email":"dev@acme.com","actual_email":"","expect":{"tq":{"block":false},"fallback":{"block":false}}},
-    {"name":"gh user mismatch","command":"gh repo create x","client":"acme","expected_gh_user":"acme-bot","actual_gh_user":"renatond","expect":{"tq":{"block":true,"rule":"gh-user"},"fallback":{"block":true}}},
+    {"name":"gh user mismatch","command":"gh repo create x","client":"acme","expected_gh_user":"acme-bot","actual_gh_user":"other-user","expect":{"tq":{"block":true,"rule":"gh-user"},"fallback":{"block":true}}},
     {"name":"gh user match","command":"gh pr list","client":"acme","expected_gh_user":"acme-bot","actual_gh_user":"ACME-BOT","expect":{"tq":{"block":false},"fallback":{"block":true}}},
     {"name":"neutral cwd blocks push","command":"git push origin main","neutral":true,"neutral_reason":"outside any base","expect":{"tq":{"block":true,"rule":"neutral-remote"},"fallback":{"block":true}}},
     {"name":"neutral cwd allows local git","command":"git status","neutral":true,"neutral_reason":"outside any base","expect":{"tq":{"block":false},"fallback":{"block":false}}},

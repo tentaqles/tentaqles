@@ -23,7 +23,7 @@ commands themselves are in the [command reference](reference/commands.md); the f
 
 ## From a folder to its client
 
-A **clients folder** is a folder whose children are clients, such as `~/clients` or `C:\repos`. tentaqles
+A **clients folder** is a folder whose children are clients, such as `~/clients`. tentaqles
 registers it in `~/.tentaqles/config.yaml` the first time `tentaqles reach` makes one of its children a client.
 
 A **client folder** is a direct child of a clients folder that holds a marker, `.tentaqles.yaml`. The marker names
@@ -110,8 +110,8 @@ Each client folder gets `.gitconfig-tentaqles` with the client's git name and em
 `~/.gitconfig-tentaqles` holds one rule per client folder:
 
 ```ini
-[includeIf "gitdir/i:C:/repos/acme/"]
-    path = C:/repos/acme/.gitconfig-tentaqles
+[includeIf "gitdir/i:<clients folder>/acme/"]
+    path = <clients folder>/acme/.gitconfig-tentaqles
 ```
 
 and `~/.gitconfig` includes `~/.gitconfig-tentaqles` and sets `user.useConfigOnly = true`. So every repository under
