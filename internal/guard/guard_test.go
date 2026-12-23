@@ -46,8 +46,8 @@ func TestCanonicalSuite(t *testing.T) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Cases) != 224 {
-		t.Fatalf("canonical suite must have 224 cases, got %d", len(f.Cases))
+	if len(f.Cases) != 230 {
+		t.Fatalf("canonical suite must have 230 cases, got %d", len(f.Cases))
 	}
 	for _, c := range f.Cases {
 		t.Run(c.Name, func(t *testing.T) {

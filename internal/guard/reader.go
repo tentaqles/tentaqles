@@ -18,9 +18,11 @@ const maxGroups = 200
 // reader walks a Bash or PowerShell command line once and collects the programs it runs. It
 // follows quotes, escapes, $( ) and backticks (in double quotes too), ( ) and { } groups, comments,
 // line continuations and redirections, so text is never taken for a command. The hook does not
-// know which shell reads the line, so where the two differ it takes the reading that fits.
+// know which shell reads the line, and a backtick means other things to each, so callsIn reads a
+// line that has one as Bash and as PowerShell.
 type reader struct {
 	src    string
+	ps     bool // a backtick is PowerShell's escape, not Bash's substitution
 	pos    int
 	calls  []call
 	shells int  // shells around this one (bash -c)
@@ -32,7 +34,7 @@ type reader struct {
 // frame is the command list the reader is in: the line, or one group of it.
 type frame struct {
 	d     *workDir
-	end   byte // what closes it: ) } ` or 0 for the end of the line
+	end   byte // what closes it: ) } or 0 for the end of the line
 	data  bool // a list of values, not commands: a Bash array, a pattern
 	words []word
 	cur   []byte
@@ -167,12 +169,7 @@ func (r *reader) list(d *workDir, end byte, data bool) {
 		case '"':
 			r.double(f)
 		case '`':
-			if end == '`' {
-				r.pos++
-				r.finish(f, ";")
-				return
-			}
-			r.tick(f)
+			r.tick(f, false)
 		case '$':
 			r.dollar(f)
 		case '#':
@@ -289,18 +286,8 @@ func (r *reader) double(f *frame) {
 			r.pos += 2
 		case ch == '\\' && next == '\n':
 			r.pos += 2
-		case ch == '`' && next == '"': // PowerShell's escaped quote
-			f.add(`"`)
-			r.pos += 2
-		case ch == '`' && r.quoteBeforeTick():
-			// PowerShell's `n, or Bash's "`git -C "x" push`": both readings count
-			if j := strings.IndexByte(r.src[r.pos+1:], '`'); j >= 0 {
-				r.calls = append(r.calls, callsIn(r.src[r.pos+1:r.pos+1+j], *f.d, r.shells)...)
-			}
-			f.add(string(next))
-			r.pos += 2
 		case ch == '`':
-			r.tick(f)
+			r.tick(f, true)
 		case ch == '$' && next == '(':
 			r.dollar(f)
 		default:
@@ -310,29 +297,45 @@ func (r *reader) double(f *frame) {
 	}
 }
 
-// quoteBeforeTick reports that the string ends before another backtick.
-func (r *reader) quoteBeforeTick() bool {
-	i := strings.IndexAny(r.src[min(len(r.src), r.pos+1):], "\"`")
-	return i >= 0 && r.src[r.pos+1+i] == '"'
-}
-
 // isDrive reports text that starts as a Windows path, C:\x.
 func isDrive(b []byte) bool { return len(b) > 2 && b[1] == ':' && b[2] == '\\' }
 
-// tick reads a backtick: Bash's `command`, or PowerShell's continued line.
-func (r *reader) tick(f *frame) {
+// tick reads a backtick: PowerShell's escape, or Bash's `command`. A line it ends goes on.
+func (r *reader) tick(f *frame, quoted bool) {
 	r.pos++
-	if !f.open && (r.peek(0) == '\n' || r.peek(0) == '\r' && r.peek(1) == '\n') {
+	if !quoted && !f.open && (r.peek(0) == '\n' || r.peek(0) == '\r' && r.peek(1) == '\n') {
 		r.pos += 1 + strings.IndexByte(r.src[r.pos:], '\n')
 		return
 	}
-	if !r.noTick && strings.IndexByte(r.src[r.pos:], '`') < 0 {
-		r.noTick = true
+	if r.ps {
+		if r.pos < len(r.src) {
+			f.add(r.src[r.pos : r.pos+1])
+			r.pos++
+		}
+		return
 	}
 	if r.noTick {
-		return // nothing closes it: PowerShell's escape
+		return
 	}
-	r.sub(f, '`', false)
+	// Bash takes one level of backslashes out of the command first: \` nests another
+	body, i := []byte{}, r.pos
+	for ; i < len(r.src) && r.src[i] != '`'; i++ {
+		if r.src[i] == '\\' && i+1 < len(r.src) && (strings.IndexByte("\\`$", r.src[i+1]) >= 0 || quoted && r.src[i+1] == '"') {
+			i++
+		}
+		body = append(body, r.src[i])
+	}
+	if i >= len(r.src) {
+		r.noTick = true // nothing closes it
+		return
+	}
+	r.pos = i + 1
+	if r.groups < maxGroups {
+		in := &reader{src: string(body), shells: r.shells, groups: r.groups + 1}
+		d := *f.d
+		in.list(&d, 0, false)
+		r.calls = append(r.calls, in.calls...)
+	}
 	f.add("$()")
 }
 
@@ -485,7 +488,7 @@ func (r *reader) command(f *frame) {
 	}
 	if inner, ok := nestedCommand(words); ok {
 		if r.shells < maxShellDepth {
-			r.calls = append(r.calls, callsIn(inner, *f.d, r.shells+1)...)
+			r.calls = append(r.calls, readAs(r.ps, inner, *f.d, r.shells+1)...)
 		}
 		return
 	}
@@ -523,7 +526,15 @@ func progName(w string) string {
 var hereString = regexp.MustCompile(`(?s)@'\r?\n.*?\n'@|@"\r?\n.*?\n"@`)
 
 func callsIn(command string, d workDir, shells int) []call {
-	r := &reader{src: hereString.ReplaceAllString(blankHeredocBodies(command), "''"), shells: shells}
+	out := readAs(false, command, d, shells)
+	if strings.IndexByte(command, '`') >= 0 {
+		out = append(out, readAs(true, command, d, shells)...) // a call either shell would run counts
+	}
+	return out
+}
+
+func readAs(ps bool, command string, d workDir, shells int) []call {
+	r := &reader{src: hereString.ReplaceAllString(blankHeredocBodies(command), "''"), ps: ps, shells: shells}
 	r.list(&d, 0, false)
 	out := r.calls[:0]
 	for _, c := range r.calls {
