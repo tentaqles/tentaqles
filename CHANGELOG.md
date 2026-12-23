@@ -5,6 +5,8 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-23
+
 - **The hook knows every provider of the catalog**, not only `gh` and four clouds. In a client's folder it denies the
   CLIs the client's terminal hides (`out-of-scope`), and outside every client folder it denies any CLI that uses an
   account. This includes `gh` for a client on another git host, unless `gh` is in its scope.
