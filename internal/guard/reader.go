@@ -292,7 +292,11 @@ func (r *reader) double(f *frame) {
 		case ch == '`' && next == '"': // PowerShell's escaped quote
 			f.add(`"`)
 			r.pos += 2
-		case ch == '`' && r.quoteBeforeTick(): // PowerShell's `n: nothing in this string closes it
+		case ch == '`' && r.quoteBeforeTick():
+			// PowerShell's `n, or Bash's "`git -C "x" push`": both readings count
+			if j := strings.IndexByte(r.src[r.pos+1:], '`'); j >= 0 {
+				r.calls = append(r.calls, callsIn(r.src[r.pos+1:r.pos+1+j], *f.d, r.shells)...)
+			}
 			f.add(string(next))
 			r.pos += 2
 		case ch == '`':
