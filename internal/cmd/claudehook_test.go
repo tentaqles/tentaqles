@@ -115,7 +115,7 @@ func TestPreToolUse_MalformedStdinDenies(t *testing.T) {
 func TestPreToolUse_GHUserStubbed(t *testing.T) {
 	ws := setupTrustedWorkspaceWithManifest(t, "acme", "git:\n  user: acme-bot\n")
 	prev := lookupGHUser
-	lookupGHUser = func(map[string]string) string { return "someone" }
+	lookupGHUser = func() string { return "someone" }
 	t.Cleanup(func() { lookupGHUser = prev })
 
 	code, out, _ := runHook(t, []string{"claude-hook", "pre-tool-use", "--json"}, hookPayloadFor(t, ws, "gh pr list"))
@@ -125,12 +125,13 @@ func TestPreToolUse_GHUserStubbed(t *testing.T) {
 }
 
 // expected_user stands in for git.user only on GitHub: on Azure DevOps it is that host's
-// account, which gh never reports, so gh is not compared with it.
+// account, which gh never reports, so gh is not compared with it. gh is in the client's scope here:
+// out of it, the out-of-scope rule denies gh first.
 func TestPreToolUse_ExpectedUserIsGitHubOnly(t *testing.T) {
 	prev := lookupGHUser
-	lookupGHUser = func(map[string]string) string { return "someone" }
+	lookupGHUser = func() string { return "someone" }
 	t.Cleanup(func() { lookupGHUser = prev })
-	ws := setupTrustedWorkspaceWithManifest(t, "acme", "git:\n  provider: azure-devops\n  expected_user: dev@acme.example\n")
+	ws := setupTrustedWorkspaceWithManifest(t, "acme", "git:\n  provider: azure-devops\n  expected_user: dev@acme.example\nscope: [gh]\n")
 	if code, out, _ := runHook(t, []string{"claude-hook", "pre-tool-use", "--json"}, hookPayloadFor(t, ws, "gh pr list")); code != 0 {
 		t.Fatalf("azure-devops: code=%d out=%s", code, out)
 	}
@@ -154,7 +155,7 @@ func TestPreToolUse_GHUserNotLookedUpForNonGH(t *testing.T) {
 	ws := setupTrustedWorkspaceWithManifest(t, "acme", "git:\n  user: acme-bot\n")
 	prev := lookupGHUser
 	called := false
-	lookupGHUser = func(map[string]string) string { called = true; return "someone" }
+	lookupGHUser = func() string { called = true; return "someone" }
 	t.Cleanup(func() { lookupGHUser = prev })
 
 	code, _, _ := runHook(t, []string{"claude-hook", "pre-tool-use"}, hookPayloadFor(t, ws, "ls -la"))
@@ -231,42 +232,10 @@ func TestSessionStart_NeverFails(t *testing.T) {
 	}
 }
 
-func TestGHEnv_StripsAmbientTokens(t *testing.T) {
-	base := []string{"PATH=/bin", "GH_TOKEN=ambient", "GITHUB_TOKEN=ambient", "GH_HOST=ghe.example.com", "GH_ENTERPRISE_TOKEN=x", "GITHUB_ENTERPRISE_TOKEN=y", "GH_CONFIG_DIR=/ambient/gh"}
-	got := ghEnv(base, map[string]string{"GH_CONFIG_DIR": "/ws/gh"})
-	for _, kv := range got {
-		k, _, _ := strings.Cut(kv, "=")
-		switch k {
-		case "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN":
-			t.Fatalf("%s survived: %v", k, got)
-		}
-	}
-	var dirs []string
-	for _, kv := range got {
-		if strings.HasPrefix(kv, "GH_CONFIG_DIR=") {
-			dirs = append(dirs, kv)
-		}
-	}
-	if len(dirs) != 1 || dirs[0] != "GH_CONFIG_DIR=/ws/gh" {
-		t.Fatalf("GH_CONFIG_DIR = %v, want exactly [GH_CONFIG_DIR=/ws/gh]", dirs)
-	}
-	if !containsStr(got, "PATH=/bin") {
-		t.Fatalf("PATH dropped: %v", got)
-	}
-}
-
-func TestGHEnv_NoWorkspaceDirKeepsBase(t *testing.T) {
-	base := []string{"PATH=/bin", "GH_TOKEN=ambient"}
-	got := ghEnv(base, map[string]string{})
-	if len(got) != len(base) || !containsStr(got, "GH_TOKEN=ambient") {
-		t.Fatalf("got %v, want base unchanged", got)
-	}
-}
-
 func TestRenderSessionStart_Neutral(t *testing.T) {
 	rep := doctor.CwdReport{Result: resolve.Result{Reason: "outside any base"}}
 	got := renderSessionStart(rep, "CLAUDE_CONFIG_DIR", "")
-	want := "Client: none (neutral folder: outside any base)\n\nRules: remote git, gh and cloud CLI commands are blocked here; cd into a client folder first.\n"
+	want := "Client: none (neutral folder: outside any base)\n\nRules: remote git commands and CLIs that use an account (gh, az, vercel, ...) are blocked here; cd into a client folder first.\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -290,18 +259,10 @@ func TestRenderSessionStart_Workspace(t *testing.T) {
 		"Tools: aws, az, claude, gh. Other providers' CLIs are not on this terminal's PATH.\n" +
 		"\ntentaqles doctor:\n" +
 		"- [ok] all checks passed\n" +
-		"\nRules: tq blocks git, gh and cloud commands that would run under another identity (exit 2). Run `tentaqles doctor` for details.\n"
+		"\nRules: tq blocks git commands and provider CLIs that would run under another identity (exit 2). Run `tentaqles doctor` for details.\n"
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
-}
-func containsStr(xs []string, s string) bool {
-	for _, x := range xs {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // An oversized payload is a protocol violation.
@@ -347,30 +308,17 @@ func TestSessionStart_OversizedPayloadExitsZero(t *testing.T) {
 	}
 }
 
-// Dropped gh env keys match case-insensitively.
-func TestGHEnv_DropsKeysCaseInsensitively(t *testing.T) {
-	base := []string{"Gh_Token=t", "github_token=t2", "gH_HoSt=h", "PATH=/bin"}
-	got := ghEnv(base, map[string]string{"GH_CONFIG_DIR": "/cfg"})
-	for _, kv := range got {
-		l := strings.ToLower(kv)
-		if strings.HasPrefix(l, "gh_token=") || strings.HasPrefix(l, "github_token=") || strings.HasPrefix(l, "gh_host=") {
-			t.Fatalf("ambient var survived: %q (env=%v)", kv, got)
-		}
-	}
-	if len(got) != 2 || got[0] != "PATH=/bin" || got[1] != "GH_CONFIG_DIR=/cfg" {
-		t.Fatalf("env=%v", got)
-	}
-}
-
 // cloud.also names are normalised like cloud.provider: gcloud is gcp.
 func TestPreToolUse_CloudAlsoAliasAndPrimaryAlias(t *testing.T) {
 	ws := setupTrustedWorkspaceWithManifest(t, "acme", "cloud:\n  provider: azure\n  also: [gcloud]\n")
+	enterClient(t, "acme")
 	for cmd, want := range map[string]int{"gcloud projects list": 0, "az account show": 0, "aws s3 ls": 2} {
 		if code, out, _ := runHook(t, []string{"claude-hook", "pre-tool-use", "--json"}, hookPayloadFor(t, ws, cmd)); code != want {
 			t.Fatalf("%q: code=%d want %d out=%s", cmd, code, want, out)
 		}
 	}
 	ws = setupTrustedWorkspaceWithManifest(t, "acme2", "cloud:\n  provider: gcloud\n")
+	enterClient(t, "acme2")
 	for cmd, want := range map[string]int{"gcloud projects list": 0, "gsutil ls": 0, "az account show": 2} {
 		if code, out, _ := runHook(t, []string{"claude-hook", "pre-tool-use", "--json"}, hookPayloadFor(t, ws, cmd)); code != want {
 			t.Fatalf("%q: code=%d want %d out=%s", cmd, code, want, out)

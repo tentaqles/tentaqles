@@ -30,7 +30,7 @@ Tools: aws, az, claude, gh. Other providers' CLIs are not on this terminal's PAT
 tentaqles doctor:
 - [ok] all checks passed
 
-Rules: tq blocks git, gh and cloud commands that would run under another identity (exit 2). Run `tentaqles doctor` for details.
+Rules: tq blocks git commands and provider CLIs that would run under another identity (exit 2). Run `tentaqles doctor` for details.
 ```
 
 | Line | From |
@@ -49,7 +49,7 @@ In a folder that belongs to no client it prints:
 ```text
 Client: none (neutral folder: outside any base)
 
-Rules: remote git, gh and cloud CLI commands are blocked here; cd into a client folder first.
+Rules: remote git commands and CLIs that use an account (gh, az, vercel, ...) are blocked here; cd into a client folder first.
 ```
 
 It never fails: a session always starts. When tq cannot resolve the folder (a payload over 1 MiB, or a registry it
@@ -60,32 +60,58 @@ prints that every shell command will be blocked and where to install it. Both ex
 
 Runs before each `Bash` and `PowerShell` tool call; no other tool is checked. tq reads the command's text, resolves
 the call's folder (`cwd` from the payload) to its client, gathers what it needs (the folder's doctor findings, the
-effective `git config user.email` there and, for a `gh` command only, the active `gh` user), and applies the rules
-below in order. The first that matches denies.
+effective `git config user.email` there, the client's scope and logins from the [provider catalog](providers.md), the
+client of every folder the command steps into and, for a `gh` command only, the active `gh` user), and applies the
+rules below in order. The first that matches denies.
 
 ### Rules
 
-A command "starts with" a word when the word comes at the start of the command line or right after a separator:
+A command "runs" a program when the program's name comes at the start of the command line or right after a separator:
 `&&`, `||`, `;`, `|`, `&`, a line break, `$(`, a backtick, `(`, `)`, `{` or `}`. So `cd app && gh pr create` and
-`(az vm list)` count as starting with `gh` and `az`.
+`(az vm list)` run `gh` and `az`. The name is found in each of these spellings too:
+
+- after variables: `AWS_PROFILE=x aws s3 ls`;
+- with its path or a Windows suffix: `/usr/local/bin/aws`, `aws.exe`, `& "C:\...\aws.exe"`;
+- after `time`, `timeout`, `sudo`, `env`, `nohup`, `xargs` and the like, or a word such as `if`, `then` or `do`;
+- inside `sh -c`, `bash -c` (and `zsh`, `dash`, `ksh`, `fish`), `pwsh -Command`, `powershell -Command`, `cmd /c` and
+  `iex`, up to three levels deep.
+
+Text is not a command: what is quoted, a comment, a heredoc or here-string, a `case` pattern, an array or a hashtable
+key. A file of the project named like a CLI (`./bin/stripe`) is not that CLI, except in `node_modules/.bin`.
+`command -v aws` runs nothing. A call that only asks for help or a version (`vercel --version`, `vercel -v`,
+`glab mr create --help`) is let through by `out-of-scope`, `other-client` and `login-drift`; `blocked-command` denies it
+too. `gh`, the clouds of `wrong-cloud` and the entries of `blocked-command` are also matched in the plain text after a
+separator, so `git commit -m "a | aws | b"` is denied in an Azure client.
+
+An **account CLI** is `gh`, a cloud CLI (`az`, `aws`, `gcloud`, `gsutil`, `bq`, `doctl`), or any CLI the
+[provider catalog](providers.md#catalog) lists under a provider's `match.executables`, except an AI agent's. As in the
+terminal, a generic tool (`docker`, `terraform`, `npm`) and a name other programs use (`snow`, `fly`) are not.
 
 | Rule | Denies | Message (after `BLOCKED [identity/<rule>]: `) |
 |---|---|---|
-| `blocked-command` | a command that starts with an entry of the manifest's `blocked_commands`, `git.blocked_commands` or `cloud.blocked_commands` (an entry's trailing space is ignored, and it must match as whole words) | `Command '<entry>' is blocked by client manifest.` and the client |
-| `wrong-cloud` | a command that starts with a cloud CLI (`az`, `aws`, `gcloud`, `gsutil`, `bq`, `doctl`) of a cloud other than `cloud.provider` and `cloud.also`. Only when `cloud.provider` is set and not `none`: a client with no cloud gets no `wrong-cloud` deny | `This workspace uses <clouds>, but you ran a <cloud> command ('<cli>').` |
-| `neutral-remote` | in a folder that belongs to no client: a remote git command (`push`, `fetch`, `pull`, `clone`), or a command that starts with `gh` or a cloud CLI. Local commands pass | `this folder belongs to no client (<why>); refusing a remote/cloud command with no identity.` and the fix, `tentaqles reach` |
+| `blocked-command` | a command that runs an entry of the manifest's `blocked_commands`, `git.blocked_commands` or `cloud.blocked_commands` (an entry's trailing space is ignored, and it must match as whole words) | `Command '<entry>' is blocked by client manifest.` and the client |
+| `wrong-cloud` | a command that runs a cloud CLI of a cloud other than `cloud.provider` and `cloud.also`. Only when `cloud.provider` is set and not `none`: for a client with no cloud, `out-of-scope` answers | `This workspace uses <clouds>, but you ran a <cloud> command ('<cli>').` |
+| `neutral-remote` | in a folder that belongs to no client: a remote git command (`push`, `fetch`, `pull`, `clone`), or an account CLI. Local commands pass | `this folder belongs to no client (<why>); refusing a remote/cloud command with no identity.` and the fix, `tentaqles reach` |
+| `other-client` | a git command that is not read-only, or an account CLI, in a folder of another client: after `cd`, `pushd` or `Set-Location` (`cd ../globex && git push`), or with `git -C`. The session's identity goes with it. A folder the text does not settle (`cd "$DIR"`), and `--git-dir`, are let through | `'<cli>' would run in a folder of client <other> with the identity of <client>.` and the folder |
+| `out-of-scope` | a command that runs a CLI the client's terminal hides: one of a provider, an AI agent included, outside [the client's scope](providers.md#the-scope-and-the-path). `gh` is let through when the manifest names no `git.provider` | `'<cli>' is a CLI of <provider>, which client <client> does not use.` and the fix, adding it under `scope` in the manifest |
 | `env-drift` | a git command that is not read-only, when the shell's `TQ_WS` is not the folder's client (a stale shell) | `shell identity (TQ_WS) does not match cwd; ...` |
-| `claude-config-drift` | a remote command (a remote git command, `gh`, a cloud CLI) when the session's `CLAUDE_CONFIG_DIR` is not the folder's client's, or is unset while `TQ_WS` names the client | `this Claude session is not running under the <client> identity dir (CLAUDE_CONFIG_DIR drift).` and the fix, `tentaqles run <client> -- claude` |
+| `claude-config-drift` | a remote command (a remote git command or an account CLI) when the session's `CLAUDE_CONFIG_DIR` is not the folder's client's, or is unset while `TQ_WS` names the client | `this Claude session is not running under the <client> identity dir (CLAUDE_CONFIG_DIR drift).` and the fix, `tentaqles run <client> -- claude` |
+| `login-drift` | an account CLI whose login tentaqles keeps for the client (its `identities` and clouds) when the variable that holds its login (`GH_CONFIG_DIR`, `AZURE_CONFIG_DIR`, ... in the [catalog](providers.md#catalog)) is unset or not the client's: the CLI would run with another login. This is what a session started outside the client's terminal looks like | `'<cli>' would not use the login of <client>: <variable> is not set in this shell.` and the fix, `tentaqles run <client> -- <cli> ...` |
 | `git-email-drift` | when the manifest sets `git.email`: a git command with an inline identity override (`-c user.email=...`, `-c user.name=...`, `--config-env=user.email=...` or `--config-env=user.name=...`), read-only or not | `inline git identity override (-c user.email/--config-env) is not allowed; identity is managed by tq` |
 | `git-email-drift` | when the manifest sets `git.email`: a git command that is not read-only, when the effective `user.email` in the folder differs from it (case ignored) | `Git email mismatch.` with the expected and actual email |
-| `gh-user` | a command that starts with `gh`, when the active `gh` user differs from the client's (case ignored). The client's user is `git.user`, or, on a GitHub client (`git.provider` `github` or empty), `git.expected_user` when `git.user` is empty. The active user is looked up with `gh api user` under the client's `GH_CONFIG_DIR`, with a 4-second limit | `GitHub user mismatch.` with both users and the fix, `tentaqles login <client> gh` |
+| `gh-user` | a command that runs `gh`, when the active `gh` user differs from the client's (case ignored). The client's user is `git.user`, or, on a GitHub client (`git.provider` `github` or empty), `git.expected_user` when `git.user` is empty. The active user is looked up with `gh api user` in the hook's environment, which the command inherits, so a `GH_TOKEN` left in the shell counts, with a 4-second limit | `GitHub user mismatch.` with both users and the fix, `tentaqles login <client> gh`, or unsetting `GH_TOKEN` where the session started |
 
-Read-only git is `status`, `log`, `diff`, `show`, `rev-parse`, `ls-files`, `branch` (listing, not `-d`, `-m`,
-`--set-upstream-to` and the like) and `remote` (`-v`, `show`, `get-url`). A chain of git calls is read-only only when
+Read-only git is `status`, `log`, `diff`, `show`, `rev-parse`, `ls-files`, `blame`, `describe`, `shortlog`, `grep`,
+`rev-list`, `merge-base`, `for-each-ref`, `show-ref`, `name-rev`, `cat-file`, `ls-tree`, `check-ignore`,
+`count-objects`, `diff-tree`, `diff-index`, `diff-files`, `cherry`, `range-diff`, `show-branch`, `whatchanged`,
+`check-attr`, `help`, `version` and `git --version`, and these forms: `branch` (listing, not `-d`, `-m`,
+`--set-upstream-to` and the like), `remote` (`-v`, `show`, `get-url`), `tag` (listing), `config` (reading a value or
+`--list`), `stash list` and `show`, `worktree list`, `reflog` (showing), `submodule status`, `notes list` and `show`, and
+`symbolic-ref` with one name. A chain of git calls is read-only only when
 every call in it is. Read-only git is never denied for a stale shell or a different email; an inline identity override
 is denied even on it.
 
-`env-drift` and `git-email-drift` look at a command that starts with `git`. A remote git command counts wherever it
+`env-drift` and `git-email-drift` look at a command that runs `git`. A remote git command counts wherever it
 is: inside a quoted string, or inside `sh -c`, `bash -c` (and `zsh`, `dash`, `ksh`, `fish`), `pwsh -Command`,
 `powershell -Command`, `cmd /c` and `iex` (`Invoke-Expression`), read up to three levels deep. A call nested deeper
 than that is taken for a commit and a push.
@@ -122,7 +148,12 @@ A command with no `git` in it is decided without running git: the email lookup s
 The hook reads text. It catches mistakes, not intent:
 
 - a command spelled to hide what it runs: a variable, an alias, a function, a script file;
-- `gh` or a cloud CLI inside `sh -c`, `pwsh -Command`, `cmd /c` or `iex` (only git is read inside them);
+- an account CLI run by a program this page does not name (`npx wrangler deploy`, `find -exec`, `eval`), or in a script
+  fed to a shell through a heredoc;
+- a login chosen in the command itself (`GH_TOKEN=... gh`, `AWS_PROFILE=... aws`, `--profile`), and a `GH_TOKEN` of the
+  shell under `tentaqles run`, which keeps it;
+- an account CLI that is only in the manifest's `scope`: tentaqles keeps no login for it to compare;
+- a generic tool (`terraform apply`, `kubectl`) or an ambiguous name (`snow`, `fly`), under any account;
 - a `gh` command when the `gh` user lookup fails or times out: the call is allowed;
 - any tool other than Bash and PowerShell: file edits, MCP tools, web fetches.
 

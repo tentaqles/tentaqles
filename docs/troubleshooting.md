@@ -40,7 +40,13 @@ The hook prints `BLOCKED [identity/<rule>]: <reason>` and the fix. The rules are
   in the client's folder.
 - `wrong-cloud`: a cloud CLI the client does not use. Add the cloud (`tentaqles add cloud aws`) if the client does
   use it.
-- `neutral-remote`: a remote git, gh or cloud command outside every client folder. `cd` into the client's folder.
+- `out-of-scope`: a CLI of a provider the client does not use. If it does use it, add the
+  provider's id under `scope` in the manifest (`tentaqles providers list` shows the ids).
+- `login-drift`: the shell has no login of the client for that CLI, so it would use another one. Run it as
+  `tentaqles run <client> -- <command>`, or start the session from a new terminal in the client's folder.
+- `other-client`: the command steps into another client's folder. Do it in a session started there.
+- `neutral-remote`: a remote git command, or a CLI that uses an account, outside every client folder.
+  `cd` into the client's folder.
 - `BLOCKED [tq/guard-error]: the client manifest of this folder cannot be read`: the manifest has an error, so the
   hook denies every shell command there. `tentaqles doctor` names the error; fix the manifest.
 

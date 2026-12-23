@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+
+	"github.com/tentaqles/tentaqles/internal/envplan"
 )
 
 // companyXBody is an Azure-only client with Azure DevOps as its git host.
@@ -35,6 +37,18 @@ func jsonPath(t *testing.T, p string) string {
 func hookPayloadFor(t *testing.T, cwd, command string) string {
 	t.Helper()
 	return `{"tool_name":"Bash","cwd":` + jsonPath(t, cwd) + `,"tool_input":{"command":` + jsonPath(t, command) + `}}`
+}
+
+// enterClient gives the test the variables a terminal in client name's folder carries.
+func enterClient(t *testing.T, name string) {
+	t.Helper()
+	ws, err := findWorkspace(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range envplan.Desired(ws) {
+		t.Setenv(k, v)
+	}
 }
 
 // clearAgentMarkers unsets CLAUDECODE: the suite may run inside a Claude Code session.

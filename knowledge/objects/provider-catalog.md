@@ -33,7 +33,8 @@ than none.
 
 ## If you change this
 
-- **Hits:** what every client's terminal hides. Follow [add a provider](../../playbooks/add-a-provider.md).
+- **Hits:** what every client's terminal hides and the [guard](guard.md) denies, in client folders and outside them.
+  Follow [add a provider](../../playbooks/add-a-provider.md).
 - **Does not hit:** the wrong-cloud rule. A new cloud also needs `CloudCLIs`, and
   `internal/manifest/manifest.go#CloudProviders` with `internal/manifest/manifest.go#cloudIdentity`.
 - **Guarantees:** [other clients' tools are hidden](../guarantees/other-tools-are-hidden.md)

@@ -13,7 +13,7 @@ home of the security limits; this adds the product ones.
 | Not true | True |
 |---|---|
 | It is a sandbox, or secures one client from another | It prevents mistakes. Every login is readable by the developer's own user. |
-| Agents cannot get around it | It reads command text. A script file, an alias or a full path gets past. |
+| Agents cannot get around it | It reads command text. A script file, an alias or a runner such as `npx` gets past. |
 | Agents cannot change identities | The commands refuse inside a Claude session, but that is a convenience check, not a boundary. |
 | It controls MCP servers and connectors | It neither adds, removes nor checks them. |
 | It installs the CLIs | It isolates the ones already installed. |

@@ -19,7 +19,7 @@ opened in the wrong browser profile.
 | A CLI acting on another client's account | The client's config home for each CLI, set by the shell hook in the folder and every subfolder, and by `tentaqles run` | `TestRunClaudeHasTheClientsIdentity`, `TestRunDotResolvesCwd`, `TestEnv_ScopeLayerRestore` |
 | A CLI the client doesn't use being reachable | The PATH mask and the unset variables of providers outside the client's scope; `tentaqles run` refuses them by any spelling | `TestEnv_ScopeReferenceScenario_PATH`, `TestEnv_ScopeReferenceScenario_SharedFolder`, `TestRun_OutOfScopeCLIRefused`, `TestOutOfScopeExecutables` |
 | Claude Code on the wrong account | `CLAUDE_CONFIG_DIR` per client; `tentaqles run . -- claude` starts the folder's client; the VS Code extension does too when its process wrapper is tentaqles | `TestRunClaudeHasTheClientsIdentity`, `TestEditor_TheFolderChoosesTheClient`, `TestEditor_RefusesWhenTheClientIsUnknown` |
-| An agent pushing, calling `gh` or a cloud CLI under the wrong identity | The plugin's PreToolUse hook: the manifest's blocked commands, the wrong cloud, a remote command outside every client folder, a stale shell, the wrong `CLAUDE_CONFIG_DIR`, git email or gh user | `TestCanonicalSuite`, `TestNeutralRemoteNamesReach`, `TestReach_GuardsTheNewClient` |
+| An agent pushing, calling `gh` or a cloud CLI under the wrong identity | The plugin's PreToolUse hook: the manifest's blocked commands, the wrong cloud, a CLI outside the client's scope, a remote command outside every client folder, a step into another client's folder, a stale shell, a CLI whose login is not the client's, the wrong `CLAUDE_CONFIG_DIR`, git email or gh user | `TestCanonicalSuite`, `TestNeutralRemoteNamesReach`, `TestReach_GuardsTheNewClient`, `TestHook_DeniesWhatTheTerminalHides`, `TestHook_LoginDrift`, `TestHook_GHUserIsTheOneTheCommandRunsAs`, `TestHook_OtherClientsFolder` |
 | A session without that check | `tentaqles run` refuses to start a session when the client's plugin is missing or off, or its hook is not the guard, or `disableAllHooks` or a project setting turns it off | `TestRun_RefusesWithNoGuardHook`, `TestRun_DisabledPluginIsNoHook`, `TestRun_ForeignHookIsNoHook`, `TestRun_ProjectSettingsCountToo` |
 | A session running another client's identity | From inside a Claude Code session, `tentaqles run` runs only the folder's client | `TestRunOtherClient_RefusedForAgents`, `TestRunOtherClient_NeutralFolderRefused`, `TestRunOtherClient_InheritedEnvIgnored`, `TestRunOtherClient_HumanAllowed` |
 | An agent changing or deleting a client | `tentaqles reach`, `add`, `remove` and `drop` refuse to run inside a Claude Code session, and wait for a typed confirmation (`drop`: the client's name) | `TestReach_RefusedInsideClaudeCode`, `TestChange_Refusals`, `TestChange_DeclinedWritesNothing`, `TestDrop_Refusals`, `TestDrop_DeclinedDeletesNothing` |
@@ -40,8 +40,11 @@ opened in the wrong browser profile.
 - **The hook reads text.** It checks the command line Claude Code is about to run, and only shell commands (Bash and
   PowerShell); it doesn't see file edits or MCP tools. The Codex hook checks Bash calls only, and Codex reports
   PowerShell commands as Bash too. A command spelled to hide what it does (a variable, an alias,
-  a script file) gets past it. A `gh` or cloud command wrapped in `sh -c`, `pwsh -Command`, `cmd /c` or `iex`
-  gets past it too; a git call wrapped that way is read, three levels deep.
+  a script file) gets past it, and so does a CLI started by a program the hook does not read (`npx`, `find -exec`,
+  `eval`). Inside `sh -c`, `pwsh -Command`, `cmd /c` or `iex` it reads three levels deep.
+- **Generic tools are not judged.** `terraform`, `kubectl`, `docker` and the like talk to whatever the project
+  configures, so neither the terminal nor the hook knows whose account they use. The same goes for a few names other
+  programs share (`snow`, `fly`).
 - **Codex fails open when its hook is missing or crashes.** Codex allows a call when its hook gives no answer: a hook
   whose binary is gone, or one that dies outside tentaqles' own error paths. tentaqles answers deny on every error it
   can see, and `tentaqles run` checks the hooks are present, enabled and trusted, but a Codex started by its full path,

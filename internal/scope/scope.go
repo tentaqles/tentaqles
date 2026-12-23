@@ -162,16 +162,8 @@ func (s *Scope) inClaims(name string) bool {
 	return false
 }
 
-// exeName is the executable a command word names: its last path element, quotes removed,
-// lower-cased, without a Windows suffix.
-func exeName(w string) string {
-	n := guard.BaseName(strings.ReplaceAll(strings.Trim(w, `"'`), `\`, "/"))
-	n = n[strings.LastIndex(n, "/")+1:]
-	for _, suf := range []string{".exe", ".cmd", ".bat", ".ps1", ".com"} {
-		n = strings.TrimSuffix(n, suf)
-	}
-	return n
-}
+// exeName is the executable a command word names.
+func exeName(w string) string { return guard.BaseName(w) }
 
 // exeCandidates are the names a word may resolve to: the basename, and the backslash-collapsed
 // form (a\ws -> aws).

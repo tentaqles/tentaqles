@@ -5,9 +5,8 @@ import (
 	"strings"
 )
 
-// This file holds the shared git-invocation reader used by every commit and
-// push rule (commit-secret, commit-pii, push-pii, commit-message, text-pii)
-// and the shared directory resolver (which repository a command acts on).
+// This file holds the git-invocation reader used by the git rules, and the word
+// and quote handling it shares with shellCalls (calls.go).
 //
 // Two passes find git calls:
 //   - a quote-aware pass splits on separators outside quotes (a `$(` or a
@@ -54,6 +53,8 @@ var gitWrappers = map[string]wrapperSpec{
 		"--delimiter", "--arg-file", "--max-lines", "--max-chars", "--eof", "--replace")},
 	"stdbuf": {value: flagSet("-i", "-o", "-e")},
 	"&":      {},
+	// the words of a shell loop or condition: the command follows them
+	"if": {}, "then": {}, "elif": {}, "else": {}, "while": {}, "until": {}, "do": {}, "!": {},
 }
 
 // gitGlobalValueOpts are git's global options that take a separate value.
@@ -87,44 +88,8 @@ func isGitDirEnv(assign string) bool {
 // to the sub-command.
 func ParseGitWords(f []string) (GitInvocation, bool) {
 	var inv GitInvocation
-	i := 0
-	for i < len(f) {
-		w := f[i]
-		switch {
-		case envAssignRe.MatchString(w):
-			if isGitDirEnv(w) {
-				inv.GitDirOverride = true
-			}
-			i++
-			continue
-		}
-		if spec, ok := gitWrappers[strings.ToLower(strings.Trim(w, `"'`))]; ok {
-			i++
-			for i < len(f) && strings.HasPrefix(f[i], "-") && len(f[i]) > 1 {
-				opt := f[i]
-				if opt == "--" {
-					i++
-					break
-				}
-				name := opt
-				if k := strings.Index(opt, "="); k > 0 && strings.HasPrefix(opt, "--") {
-					name = opt[:k]
-				}
-				if spec.chdir[name] {
-					inv.envChdir = true // env -C / sudo -D: another directory
-				}
-				if spec.value[opt] {
-					i++
-				}
-				i++
-			}
-			for n := 0; n < spec.positional && i < len(f) && !IsGitWord(f[i]); n++ {
-				i++
-			}
-			continue
-		}
-		break
-	}
+	i, gitDir, chdir := skipWrappers(f, IsGitWord)
+	inv.GitDirOverride, inv.envChdir = gitDir, chdir
 	if i >= len(f) || !IsGitWord(f[i]) {
 		return GitInvocation{}, false
 	}
@@ -157,6 +122,51 @@ func ParseGitWords(f []string) (GitInvocation, bool) {
 		}
 	}
 	return GitInvocation{}, false // bare git or only global options
+}
+
+// skipWrappers returns the index of the word that names the program f runs, past leading
+// NAME=value assignments and wrappers (gitWrappers), len(f) when there is none. gitDir reports an
+// assignment of GIT_DIR or GIT_WORK_TREE, chdir a wrapper that changes folder. A word stop accepts
+// is the program even where a wrapper expects an argument of its own (timeout git push).
+func skipWrappers(f []string, stop func(string) bool) (i int, gitDir, chdir bool) {
+	for i < len(f) {
+		if envAssignRe.MatchString(f[i]) {
+			gitDir = gitDir || isGitDirEnv(f[i])
+			i++
+			continue
+		}
+		wrapper := strings.ToLower(strings.Trim(f[i], `"'`))
+		spec, ok := gitWrappers[wrapper]
+		if !ok {
+			break
+		}
+		i++
+		for i < len(f) && strings.HasPrefix(f[i], "-") && len(f[i]) > 1 {
+			opt := f[i]
+			if opt == "--" {
+				i++
+				break
+			}
+			if wrapper == "command" && (opt == "-v" || opt == "-V") {
+				return len(f), gitDir, chdir // command -v aws: asks where aws is, runs nothing
+			}
+			name := opt
+			if k := strings.Index(opt, "="); k > 0 && strings.HasPrefix(opt, "--") {
+				name = opt[:k]
+			}
+			if spec.chdir[name] {
+				chdir = true // env -C / sudo -D: another directory
+			}
+			if spec.value[opt] {
+				i++
+			}
+			i++
+		}
+		for n := 0; n < spec.positional && i < len(f) && (stop == nil || !stop(f[i])); n++ {
+			i++
+		}
+	}
+	return min(i, len(f)), gitDir, chdir
 }
 
 // maskQuoted returns c with every separator character inside quotes replaced
@@ -319,6 +329,11 @@ func cdTarget(words []string) (dir string, ok bool) {
 		w := words[i]
 		lw := strings.ToLower(w)
 		switch {
+		case lw == "/d" && i+1 < len(words): // cmd's cd /d
+		case lw == "-erroraction" || lw == "-ea":
+			i++
+		case strings.HasPrefix(lw, "-path:") || strings.HasPrefix(lw, "-literalpath:"):
+			pos = append(pos, w[strings.Index(w, ":")+1:])
 		case lw == "-path" || lw == "-literalpath":
 			if i+1 < len(words) {
 				pos = append(pos, words[i+1])
@@ -366,7 +381,7 @@ func nestedCommand(words []string) (string, bool) {
 		return "", false
 	case "cmd":
 		for i := 1; i < len(words); i++ {
-			if l := strings.ToLower(words[i]); l == "/c" || l == "/k" || l == "/r" {
+			if l := strings.ToLower(words[i]); l == "/c" || l == "/k" || l == "/r" || l == "//c" || l == "//k" || l == "//r" { // // as Git Bash needs it
 				return strings.Join(words[i+1:], " "), true
 			}
 		}
@@ -537,8 +552,3 @@ func blankHeredocBodies(c string) string {
 	}
 	return strings.Join(lines, "\n")
 }
-
-// DirError says why the directory a command acts on could not be resolved.
-type DirError struct{ Reason string }
-
-var msysDriveRe = regexp.MustCompile(`^/([A-Za-z])(/|$)`)

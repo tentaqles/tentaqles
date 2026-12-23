@@ -13,4 +13,4 @@
 - [Other clients' tools are hidden](other-tools-are-hidden.md): A CLI the client does not use does not resolve on its PATH, and its variables are unset.
 - [Releases are pinned](releases-are-pinned.md): The plugin installs from a pinned tag and commit, and both program names are the same bytes.
 - [A session runs its own client](session-runs-its-own-client.md): From inside a Claude session, tentaqles run starts only the client of its own folder.
-- [The wrong identity is blocked](wrong-identity-is-blocked.md): The hook blocks a git, gh or cloud command under the wrong identity, and lets local work through.
+- [The wrong identity is blocked](wrong-identity-is-blocked.md): The hook blocks a git command or a provider's CLI under the wrong identity, and lets local work through.

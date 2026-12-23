@@ -5,6 +5,20 @@ Notable changes to the `tentaqles` CLI and the docs of this repository. The Clau
 
 ## [Unreleased]
 
+- **The hook knows every provider of the catalog**, not only `gh` and four clouds. In a client's folder it denies the
+  CLIs the client's terminal hides (`out-of-scope`), and outside every client folder it denies any CLI that uses an
+  account. This includes `gh` for a client on another git host, unless `gh` is in its scope.
+- The hook finds a CLI however it is spelled: after a variable (`AWS_PROFILE=x aws`), by its path, as `aws.exe`, after
+  `time` or `xargs`, in a loop, inside `bash -c` or `"$(...)"`, or in `$x = aws ...`. Quoted text, comments, `case`
+  patterns, arrays and the project's own `./bin/aws` are not taken for the CLI.
+- `blocked_commands` match through git's own options: `git push` also blocks `git -C api push`.
+- New rule `login-drift`: a client's CLI is denied when this shell would run it with another login, because the variable
+  that holds the login (`GH_CONFIG_DIR`, `AZURE_CONFIG_DIR`, ...) is missing or points elsewhere. The message gives the
+  command that works, `tentaqles run <client> -- ...`. The `gh` user check now asks in the environment the command inherits, so
+  a `GH_TOKEN` left in the shell no longer hides behind the client's login.
+- New rule `other-client`: `cd ../globex && git push` from acme's session is denied.
+- Git commands that only read are no longer blocked in a stale shell: `git config user.email`, `git tag`, `git blame`,
+  `git stash list`, `git worktree list` and others.
 - Dead links fixed: the documentation pages of the Goose and Continue providers, and one in this changelog. The docs test
   now checks the heading a link names, and covers the changelogs and the plugin's pages.
 
