@@ -21,7 +21,8 @@ rules in order. The command runs, or the agent reads why not and what to do inst
 3. The payload is read (`internal/cmd/claudehook.go#readHookPayload`). A tool that is not a shell is allowed; a payload
    that cannot be read is denied.
 4. Facts are gathered: client, drift, git email, and the `gh` user only for a `gh` command
-   (`internal/cmd/claudehook.go#gatherGuardInput`).
+   (`internal/cmd/claudehook.go#gatherGuardInput`); the client's scope, this shell's logins and the clients of the
+   folders the command steps into (`internal/cmd/guardfacts.go#addCatalogFacts`).
 5. The rules decide (`internal/guard/guard.go#Decide`).
 6. The answer goes out in the agent's own form (`internal/cmd/claudehook.go#emitDecision`).
 

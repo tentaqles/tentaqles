@@ -12,6 +12,7 @@ package guard
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -30,6 +31,17 @@ type Input struct {
 	ExpectedGHUser string   // manifest.Git.User (or ExpectedUser)
 	ActualGHUser   string   // from `gh api user --jq .login` ("" if unknown / not run)
 	Findings       []string // doctor codes for cwd: "env-drift","git-email-drift","claude-config-drift",...
+
+	// OutOfScope maps each CLI the client does not use (BaseName spelling) to its provider's name.
+	OutOfScope map[string]string
+	// CLIs maps each catalog CLI that logs in to an account to its provider's name.
+	CLIs map[string]string
+	// LoginDrift maps each CLI of the client that this shell would run with another login to why,
+	// e.g. "gh" -> "GH_CONFIG_DIR is not set".
+	LoginDrift map[string]string
+	// DirClients maps each folder of Dirs(Command) that belongs to a client other than Client to
+	// that client's name.
+	DirClients map[string]string
 }
 
 // Decision is the outcome of Decide.
@@ -103,7 +115,113 @@ func CloudCLIs() map[string]string {
 // IsGit reports whether command invokes git.
 func IsGit(c string) bool { return StartsWith(c, "git") }
 
-var readOnlySub = map[string]bool{"status": true, "log": true, "diff": true, "show": true, "rev-parse": true, "ls-files": true, "branch": true, "remote": true}
+// readOnlySub are the git sub-commands that write no history, no setting and no file of the
+// repository, and reach no remote. readOnlyForms reads the arguments of the ones that can do both.
+var readOnlySub = map[string]bool{"status": true, "log": true, "diff": true, "show": true, "rev-parse": true,
+	"ls-files": true, "blame": true, "describe": true, "shortlog": true, "grep": true, "rev-list": true,
+	"merge-base": true, "for-each-ref": true, "show-ref": true, "name-rev": true, "cat-file": true, "ls-tree": true,
+	"check-ignore": true, "count-objects": true, "help": true, "version": true, "diff-tree": true, "diff-index": true,
+	"diff-files": true, "cherry": true, "range-diff": true, "show-branch": true, "whatchanged": true, "check-attr": true}
+
+var readOnlyForms = map[string]func(args []string) bool{
+	"branch":   readOnlyBranch,
+	"remote":   func(a []string) bool { return len(a) == 0 || a[0] == "-v" || a[0] == "show" || a[0] == "get-url" },
+	"stash":    func(a []string) bool { return len(a) > 0 && (a[0] == "list" || a[0] == "show") },
+	"worktree": func(a []string) bool { return len(a) > 0 && a[0] == "list" },
+	"reflog": func(a []string) bool {
+		return len(a) == 0 || !slices.Contains([]string{"expire", "delete", "drop", "exists", "write"}, a[0])
+	},
+	"submodule":    func(a []string) bool { return len(a) > 0 && a[0] == "status" },
+	"notes":        func(a []string) bool { return len(a) > 0 && (a[0] == "show" || a[0] == "list") },
+	"symbolic-ref": readOnlySymbolicRef,
+	"tag":          readOnlyTag,
+	"config":       readOnlyConfig,
+}
+
+// readOnlySymbolicRef: git symbolic-ref reads with one name, and sets it with two.
+func readOnlySymbolicRef(args []string) bool {
+	names := 0
+	for _, a := range args {
+		switch {
+		case !strings.HasPrefix(a, "-"):
+			names++
+		case a != "--short" && a != "-q" && a != "--quiet":
+			return false
+		}
+	}
+	return names == 1
+}
+
+func readOnlyBranch(args []string) bool {
+	pos, list := 0, false
+	for _, a := range args {
+		name, _, _ := strings.Cut(a, "=")
+		switch name {
+		case "-l", "--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at":
+			list = true
+		case "-d", "-D", "-m", "-M", "-c", "-C", "-f", "--delete", "--move", "--copy", "--force", "--set-upstream-to", "-u", "--unset-upstream", "--edit-description", "-Dq", "-dq", "-qD", "-qd":
+			return false
+		}
+		if !strings.HasPrefix(a, "-") {
+			pos++
+		}
+	}
+	return list || pos <= 1
+}
+
+var listLines = regexp.MustCompile(`^-n[0-9]*$`)
+
+// readOnlyTag: git tag lists when it has no name, or an option that only a listing takes. An
+// option it does not know is a write.
+func readOnlyTag(args []string) bool {
+	list, names := false, 0
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, _, attached := strings.Cut(a, "=")
+		switch {
+		case !strings.HasPrefix(a, "-"):
+			names++
+		case name == "-l", name == "--list", name == "--contains", name == "--no-contains", name == "--merged",
+			name == "--no-merged", name == "--points-at", listLines.MatchString(name):
+			list = true
+		case name == "--sort", name == "--format":
+			if !attached {
+				i++ // its value
+			}
+		case name == "--column", name == "--no-column", name == "-i", name == "--ignore-case":
+		default:
+			return false
+		}
+	}
+	return list || names == 0
+}
+
+// readOnlyConfig: git config reads with get, list or one name alone. An option it does not know
+// is a write.
+func readOnlyConfig(args []string) bool {
+	read, pos := false, []string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, _, attached := strings.Cut(a, "=")
+		switch {
+		case !strings.HasPrefix(a, "-") || len(pos) > 0 && pos[0] != "get" && pos[0] != "list":
+			pos = append(pos, a) // after the name git takes any word as the value
+		case len(pos) > 0 && (name == "--all" || name == "--regexp" || name == "--value" || name == "--url"):
+		case name == "--get", name == "--get-all", name == "--get-regexp", name == "--get-urlmatch", name == "-l", name == "--list":
+			read = true
+		case name == "-f", name == "--file", name == "--blob", name == "--type", name == "--default":
+			if !attached {
+				i++ // its value
+			}
+		case name == "--global", name == "--local", name == "--system", name == "--worktree", name == "--show-origin",
+			name == "--show-scope", name == "--name-only", name == "-z", name == "--null", name == "--includes",
+			name == "--no-includes", name == "--bool", name == "--int", name == "--path":
+		default:
+			return false
+		}
+	}
+	return read || len(pos) == 1 && pos[0] != "edit" || len(pos) > 1 && (pos[0] == "get" || pos[0] == "list")
+}
 
 type gitInvocation struct {
 	GitInvocation
@@ -123,31 +241,26 @@ func strictSegments(c string) []gitInvocation {
 }
 
 func isReadOnlySegment(sub string, rest []string) bool {
-	if !readOnlySub[sub] {
-		return false
+	if form, ok := readOnlyForms[sub]; ok {
+		return form(rest)
 	}
-	switch sub {
-	case "branch":
-		for _, a := range rest {
-			switch a {
-			case "-d", "-D", "-m", "-M", "-c", "-C", "-f", "--delete", "--move", "--copy", "--force", "--set-upstream-to", "-u", "--unset-upstream":
-				return false
-			}
+	return readOnlySub[sub]
+}
+
+var redirectRe = regexp.MustCompile(`^[0-9&*]*(?:>>?|<)(.*)$`)
+
+// dropRedirects returns args without the shell's redirections (2>/dev/null, > tags.txt).
+func dropRedirects(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		m := redirectRe.FindStringSubmatch(args[i])
+		if m == nil {
+			out = append(out, args[i])
+		} else if m[1] == "" {
+			i++ // the file is the next word
 		}
-		pos := 0
-		for _, a := range rest {
-			if !strings.HasPrefix(a, "-") {
-				pos++
-			}
-		}
-		return pos <= 1
-	case "remote":
-		if len(rest) == 0 {
-			return true
-		}
-		return rest[0] == "-v" || rest[0] == "show" || rest[0] == "get-url"
 	}
-	return true
+	return out
 }
 
 // IsReadOnlyGit reports whether command is a git invocation known to be
@@ -159,7 +272,7 @@ func IsReadOnlyGit(c string) bool {
 		return false
 	}
 	for _, s := range segs {
-		if !isReadOnlySegment(s.Sub, s.Args) {
+		if !isReadOnlySegment(s.Sub, dropRedirects(s.Args)) {
 			return false
 		}
 	}
@@ -168,7 +281,9 @@ func IsReadOnlyGit(c string) bool {
 
 // IsRemoteMutation reports whether command touches a remote: git push/fetch/pull/clone
 // (in ANY chained git segment), any gh invocation, or any cloud CLI invocation.
-func IsRemoteMutation(c string) bool {
+func IsRemoteMutation(c string) bool { return isRemote(c, shellCalls(c)) }
+
+func isRemote(c string, calls []call) bool {
 	if StartsWith(c, "gh") {
 		return true
 	}
@@ -178,12 +293,15 @@ func IsRemoteMutation(c string) bool {
 		}
 	}
 	for _, s := range strictSegments(c) {
-		switch s.Sub {
-		case "push", "fetch", "pull", "clone":
+		if reachesRemote(s.Sub) {
 			return true
 		}
 	}
-	return false
+	return slices.ContainsFunc(calls, func(x call) bool { return x.uses(nil) || reachesRemote(x.Git.Sub) })
+}
+
+func reachesRemote(sub string) bool {
+	return sub == "push" || sub == "fetch" || sub == "pull" || sub == "clone"
 }
 
 // isIdentityAssign reports whether a git -c/--config-env assignment sets the
@@ -233,13 +351,16 @@ func has(fs []string, code string) bool {
 	return false
 }
 
-// Decide applies the rules in this order:
-// blocked-command -> wrong-cloud -> neutral-remote ->
-// env-drift (non-read-only git only) ->
-// claude-config-drift (a remote command: git push/fetch/pull/clone, gh or a cloud CLI) ->
+// Decide applies the rules in this order, and the first that matches denies:
+// blocked-command -> wrong-cloud -> neutral-remote -> other-client (git that is not read-only, or an
+// account's CLI, in another client's folder) -> out-of-scope (a CLI of a provider the client does
+// not use) -> env-drift (git that is not read-only) ->
+// claude-config-drift (a remote command: git push/fetch/pull/clone, or an account's CLI) ->
+// login-drift (a CLI this shell would run with another login than the client's) ->
 // git-email-drift (inline -c user.email/user.name or --config-env override on any git, or
-// non-read-only git with both emails known) ->
+// git that is not read-only with both emails known) ->
 // gh-user (gh only, both users known).
+// A call that only prints help or a version is exempt from every rule that reads calls.
 func Decide(in Input) Decision {
 	block := func(rule, msg string) Decision {
 		return Decision{Block: true, Rule: rule, Reason: "BLOCKED [" + Category + "/" + rule + "]: " + msg}
@@ -248,11 +369,12 @@ func Decide(in Input) Decision {
 	if client == "" {
 		client = "unknown"
 	}
+	calls := shellCalls(in.Command)
 	for _, b := range in.Blocked {
 		if strings.TrimSpace(b) == "" {
 			continue
 		}
-		if StartsWith(in.Command, b) {
+		if StartsWith(in.Command, b) || startsCall(calls, b) {
 			return block("blocked-command", fmt.Sprintf("Command '%s' is blocked by client manifest.\n  Client: %s", b, client))
 		}
 	}
@@ -262,38 +384,71 @@ func Decide(in Input) Decision {
 			allowed[strings.ToLower(strings.TrimSpace(x))] = true
 		}
 		for cli, prov := range CloudCLIs() {
-			if StartsWith(in.Command, cli) && !allowed[prov] {
+			if !allowed[prov] && (StartsWith(in.Command, cli) || runs(calls, cli)) {
 				return block("wrong-cloud", fmt.Sprintf("This workspace uses %s, but you ran a %s command ('%s').\n  Client: %s", cloudList(p, in.ExtraClouds), prov, cli, client))
 			}
 		}
 	}
+	account := func(c call) bool { return c.uses(in.CLIs) }
+	remote := isRemote(in.Command, calls) || slices.ContainsFunc(calls, account)
 	if in.Neutral {
-		if IsRemoteMutation(in.Command) {
+		if remote {
 			return block("neutral-remote", fmt.Sprintf("this folder belongs to no client (%s); refusing a remote/cloud command with no identity.\n  Fix: cd into a client folder, or make this one a client: tentaqles reach", in.NeutralReason))
 		}
 		return Decision{}
 	}
-	git := IsGit(in.Command)
+	for _, c := range calls {
+		if other := in.DirClients[c.Dir]; other != "" && !c.DirUnknown && (account(c) || c.Name == "git" && !c.Local) {
+			return block("other-client", fmt.Sprintf("'%s' would run in a folder of client %s with the identity of %s.\n  Folder: %s\n  Fix: do it in a session of its own, started in that folder", c.Name, other, client, c.Dir))
+		}
+	}
+	for _, c := range calls {
+		if prov := in.OutOfScope[c.Name]; prov != "" && !c.Local {
+			return block("out-of-scope", fmt.Sprintf("'%s' is a CLI of %s, which client %s does not use.\n  Fix: use this client's own tools. If it does use %s, a person adds it under `scope` in the client's manifest", c.Name, prov, client, prov))
+		}
+	}
+	git := IsGit(in.Command) || slices.ContainsFunc(calls, func(c call) bool { return c.Name == "git" })
 	// Read-only git (status/log/diff/...) is exempt from the identity rules:
 	// it neither writes history nor touches a remote, so a stale shell is no
 	// reason to refuse it. Mutating git stays blocked.
-	readOnlyGit := git && IsReadOnlyGit(in.Command)
+	readOnlyGit := git && readsGit(in.Command, calls)
 	if git && !readOnlyGit && has(in.Findings, "env-drift") {
 		return block("env-drift", "shell identity (TQ_WS) does not match cwd; open a new shell or run: eval \"$(tentaqles env --shell <shell>)\"")
 	}
-	if (IsRemoteMutation(in.Command)) && has(in.Findings, "claude-config-drift") {
+	if remote && has(in.Findings, "claude-config-drift") {
 		return block("claude-config-drift", fmt.Sprintf("this Claude session is not running under the %s identity dir (CLAUDE_CONFIG_DIR drift).\n  Fix: start Claude from a tq-activated shell in the workspace, or: tentaqles run %s -- claude", client, client))
 	}
-	if git && in.ExpectedEmail != "" && HasInlineIdentityOverride(in.Command) {
+	for _, c := range calls {
+		if why := in.LoginDrift[c.Name]; why != "" && !c.Local {
+			return block("login-drift", fmt.Sprintf("'%s' would not use the login of %s: %s in this shell.\n  Fix: tentaqles run %s -- %s ..., or start the session from a new terminal in the client's folder", c.Name, client, why, client, c.Name))
+		}
+	}
+	if git && in.ExpectedEmail != "" && (HasInlineIdentityOverride(in.Command) ||
+		slices.ContainsFunc(calls, func(c call) bool { return slices.ContainsFunc(c.Git.Configs, isIdentityAssign) })) {
 		return block("git-email-drift", "inline git identity override (-c user.email/--config-env) is not allowed; identity is managed by tq")
 	}
 	if git && !readOnlyGit && in.ExpectedEmail != "" && in.ActualEmail != "" && !strings.EqualFold(in.ExpectedEmail, in.ActualEmail) {
 		return block("git-email-drift", fmt.Sprintf("Git email mismatch.\n  Expected: %s\n  Actual:   %s\n  Fix: tentaqles doctor (the client folder sets it; do not set user.email by hand)", in.ExpectedEmail, in.ActualEmail))
 	}
-	if StartsWith(in.Command, "gh") && in.ExpectedGHUser != "" && in.ActualGHUser != "" && !strings.EqualFold(in.ExpectedGHUser, in.ActualGHUser) {
-		return block("gh-user", fmt.Sprintf("GitHub user mismatch.\n  Expected: %s\n  Actual:   %s\n  Fix: tentaqles login %s gh", in.ExpectedGHUser, in.ActualGHUser, client))
+	if (StartsWith(in.Command, "gh") || runs(calls, "gh")) && in.ExpectedGHUser != "" && in.ActualGHUser != "" && !strings.EqualFold(in.ExpectedGHUser, in.ActualGHUser) {
+		return block("gh-user", fmt.Sprintf("GitHub user mismatch.\n  Expected: %s\n  Actual:   %s\n  Fix: tentaqles login %s gh. If GH_TOKEN or GITHUB_TOKEN is set where this session started, unset it there: gh uses it first", in.ExpectedGHUser, in.ActualGHUser, client))
 	}
 	return Decision{}
+}
+
+// readsGit reports a command whose every git call only reads. Both readers must agree; the older one
+// may find none, as in git --version or git -C "$(pwd)" status.
+func readsGit(command string, calls []call) bool {
+	found := false
+	for _, c := range calls {
+		if c.Name == "git" {
+			if !c.Local {
+				return false
+			}
+			found = true
+		}
+	}
+	return IsReadOnlyGit(command) || found && len(strictSegments(command)) == 0
 }
 
 // GitInvocation is one git call found in a command: its sub-command (after
@@ -320,5 +475,3 @@ type GitInvocation struct {
 	Loose    bool
 	envChdir bool
 }
-
-var heredocStart = regexp.MustCompile(`<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)['"]?`)

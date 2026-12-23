@@ -36,47 +36,16 @@ type hookPayload struct {
 	ToolInput json.RawMessage `json:"tool_input"`
 }
 
-// lookupGHUser resolves the gh login active for the client's environment. Tests replace it.
-var lookupGHUser = func(env map[string]string) string {
+// lookupGHUser is the login gh uses in this environment, the one the command would run with: a
+// GH_TOKEN counts, as it does for gh. Tests replace it.
+var lookupGHUser = func() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	c := exec.CommandContext(ctx, "gh", "api", "user", "--jq", ".login")
-	c.Env = ghEnv(os.Environ(), env)
-	out, err := c.Output()
+	out, err := exec.CommandContext(ctx, "gh", "api", "user", "--jq", ".login").Output()
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// ghEnv builds the child environment for gh. When the client pins a GH_CONFIG_DIR, the ambient
-// token and host variables are dropped too: gh prefers GH_TOKEN over the config dir, so an
-// inherited token would report the shell's login instead of the client's.
-func ghEnv(base []string, ws map[string]string) []string {
-	dir := ws["GH_CONFIG_DIR"]
-	if dir == "" {
-		return base
-	}
-	drop := []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR"}
-	out := make([]string, 0, len(base)+1)
-	for _, kv := range base {
-		k, _, ok := strings.Cut(kv, "=")
-		if ok && containsFold(drop, k) {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return append(out, "GH_CONFIG_DIR="+dir)
-}
-
-// containsFold matches names case-insensitively: Windows variable names are.
-func containsFold(xs []string, s string) bool {
-	for _, x := range xs {
-		if strings.EqualFold(x, s) {
-			return true
-		}
-	}
-	return false
 }
 
 func newClaudeHookCmd() *cobra.Command {
@@ -141,7 +110,7 @@ func renderSessionStart(rep doctor.CwdReport, configVar, expectedDir string) str
 	var b strings.Builder
 	if ws == nil {
 		fmt.Fprintf(&b, "Client: none (neutral folder: %s)\n\n", rep.Result.Reason)
-		b.WriteString("Rules: remote git, gh and cloud CLI commands are blocked here; cd into a client folder first.\n")
+		b.WriteString("Rules: remote git commands and CLIs that use an account (gh, az, vercel, ...) are blocked here; cd into a client folder first.\n")
 		return b.String()
 	}
 	m := ws.Manifest
@@ -178,7 +147,7 @@ func renderSessionStart(rep doctor.CwdReport, configVar, expectedDir string) str
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString("\nRules: tq blocks git, gh and cloud commands that would run under another identity (exit 2). Run `tentaqles doctor` for details.\n")
+	b.WriteString("\nRules: tq blocks git commands and provider CLIs that would run under another identity (exit 2). Run `tentaqles doctor` for details.\n")
 	return b.String()
 }
 
@@ -396,6 +365,7 @@ func gatherGuardInput(cwd, cmdline string) (guard.Input, resolve.Result, error) 
 	rep := doctor.RunForCwd(cfg, deps)
 	in := guard.Input{Command: cmdline, Findings: rep.Codes(), ActualEmail: rep.ActualEmail}
 	ws := rep.Result.Workspace
+	addCatalogFacts(&in, cfg, cwd, ws)
 	if ws == nil {
 		in.Neutral, in.NeutralReason = true, rep.Result.Reason
 		return in, rep.Result, nil
@@ -415,8 +385,8 @@ func gatherGuardInput(cwd, cmdline string) (guard.Input, resolve.Result, error) 
 		expectedGH = strings.TrimSpace(m.Git.ExpectedUser)
 	}
 	in.ExpectedGHUser = expectedGH
-	if expectedGH != "" && guard.StartsWith(cmdline, "gh") {
-		in.ActualGHUser = lookupGHUser(envplan.Desired(ws))
+	if expectedGH != "" && guard.Runs(cmdline, "gh") {
+		in.ActualGHUser = lookupGHUser()
 	}
 	return in, rep.Result, nil
 }

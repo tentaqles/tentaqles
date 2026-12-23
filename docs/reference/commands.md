@@ -904,7 +904,7 @@ tentaqles claude-hook pre-tool-use [--json]
 ### Description
 
 Reads the hook's JSON on stdin and answers with an exit code: 0 lets the command run, 2 blocks it, with the reason on
-stderr. It blocks a git, gh or cloud command under the wrong identity and fails closed: anything it can't judge is
+stderr. It blocks a git command or a provider's CLI under the wrong identity and fails closed: anything it can't judge is
 blocked. The rules, and every case it fails closed on, are in [Claude hook](claude-hook.md).
 
 ### Flags

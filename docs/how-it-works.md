@@ -144,7 +144,7 @@ It writes no permission setting.
 - **SessionStart** adds a short preamble to every session: the client, its language with the instruction to write
   every report, document, email and message for the client's people in it, its git and cloud identity, its
   `CLAUDE_CONFIG_DIR`, its tools, what `tentaqles doctor` finds there, and what the hook blocks.
-- **PreToolUse**, on Bash and PowerShell calls only, reads the command and blocks a git, gh or cloud command that
+- **PreToolUse**, on Bash and PowerShell calls only, reads the command and blocks a git command or a provider's CLI that
   would run under the wrong identity. It fails closed and never stalls a session. See the
   [Claude Code hook reference](reference/claude-hook.md).
 

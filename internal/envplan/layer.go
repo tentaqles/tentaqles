@@ -68,6 +68,9 @@ func (l *Layer) IsMasked(name string) bool {
 // MaskDir is the layer's mask folder.
 func (l *Layer) MaskDir() string { return l.maskDir }
 
+// OutOfScope maps each executable name the layer hides to its provider's id. Callers do not change it.
+func (l *Layer) OutOfScope() map[string]string { return l.exes }
+
 // Masked is the sorted list of executable names the layer hides.
 func (l *Layer) Masked() []string {
 	out := make([]string, 0, len(l.exes))

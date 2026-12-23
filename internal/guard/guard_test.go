@@ -22,7 +22,13 @@ type fixture struct {
 		ExpectedGHUser string   `json:"expected_gh_user"`
 		ActualGHUser   string   `json:"actual_gh_user"`
 		Findings       []string `json:"findings"`
-		Expect         struct {
+
+		OutOfScope map[string]string `json:"out_of_scope"`
+		CLIs       map[string]string `json:"clis"`
+		LoginDrift map[string]string `json:"login_drift"`
+		DirClients map[string]string `json:"dir_clients"`
+
+		Expect struct {
 			TQ struct {
 				Block bool   `json:"block"`
 				Rule  string `json:"rule"`
@@ -40,8 +46,8 @@ func TestCanonicalSuite(t *testing.T) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Cases) != 19 {
-		t.Fatalf("canonical suite must have 19 cases, got %d", len(f.Cases))
+	if len(f.Cases) != 217 {
+		t.Fatalf("canonical suite must have 217 cases, got %d", len(f.Cases))
 	}
 	for _, c := range f.Cases {
 		t.Run(c.Name, func(t *testing.T) {
@@ -50,6 +56,7 @@ func TestCanonicalSuite(t *testing.T) {
 				Blocked: c.Blocked, CloudProvider: c.CloudProvider,
 				ExpectedEmail: c.ExpectedEmail, ActualEmail: c.ActualEmail,
 				ExpectedGHUser: c.ExpectedGHUser, ActualGHUser: c.ActualGHUser, Findings: c.Findings,
+				OutOfScope: c.OutOfScope, CLIs: c.CLIs, LoginDrift: c.LoginDrift, DirClients: c.DirClients,
 			})
 			if d.Block != c.Expect.TQ.Block {
 				t.Fatalf("block=%v want %v (reason %q)", d.Block, c.Expect.TQ.Block, d.Reason)

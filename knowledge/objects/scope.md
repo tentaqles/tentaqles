@@ -27,13 +27,14 @@ cannot use it to unhide something else.
 ## Connected to
 
 - **Reads:** [manifest](manifest.md) (`Scope()`), [provider catalog](provider-catalog.md)
-- **Read by:** [PATH mask](path-mask.md), which enforces it
+- **Read by:** [PATH mask](path-mask.md), which hides it, and the [guard](guard.md), which denies it
 - **Looks like, but is not:** the [guard](guard.md). Scope hides a tool by name in the terminal; the guard judges a command.
 
 ## If you change this
 
-- **Hits:** the PATH mask, the variables a client's terminal unsets, `tentaqles run`'s refusal of an out-of-scope CLI
-- **Does not hit:** the guard's rules, which read the manifest's clouds directly
+- **Hits:** the PATH mask, the variables a client's terminal unsets, `tentaqles run`'s refusal of an out-of-scope CLI,
+  the guard's out-of-scope rule
+- **Does not hit:** the guard's wrong-cloud rule, which reads the manifest's clouds directly
 - **Guarantees:** [other clients' tools are hidden](../guarantees/other-tools-are-hidden.md)
 
 ## See

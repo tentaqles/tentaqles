@@ -138,6 +138,12 @@ func TestReach_GuardsTheNewClient(t *testing.T) {
 	if code, _, errOut := runHook(t, []string{"claude-hook", "pre-tool-use"}, hookPayloadFor(t, dir, "aws ec2 run-instances")); code != 2 {
 		t.Fatalf("aws on an Azure client was allowed: %s", errOut)
 	}
+	// A shell without the client's variables would run az with the machine's own login.
+	unsetenv(t, "AZURE_CONFIG_DIR")
+	if code, _, errOut := runHook(t, []string{"claude-hook", "pre-tool-use"}, hookPayloadFor(t, dir, "az group list")); code != 2 || !strings.Contains(errOut, "login-drift") {
+		t.Fatalf("az with another login was allowed: %d %s", code, errOut)
+	}
+	enterClient(t, "acme")
 	if code, _, errOut := runHook(t, []string{"claude-hook", "pre-tool-use"}, hookPayloadFor(t, dir, "az group list")); code != 0 {
 		t.Fatalf("az on an Azure client is denied: %s", errOut)
 	}
@@ -310,6 +316,7 @@ func TestReach_ExistingClientChangesProviders(t *testing.T) {
 		}
 	}
 	// The hook reads the new scope at once.
+	enterClient(t, "acme")
 	if code, _, errOut := runHook(t, []string{"claude-hook", "pre-tool-use"}, hookPayloadFor(t, dir, "aws s3 ls")); code != 0 {
 		t.Errorf("aws, now in scope, is denied: %s", errOut)
 	}

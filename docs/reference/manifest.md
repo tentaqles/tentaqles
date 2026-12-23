@@ -72,10 +72,10 @@ other_providers:
 | `browsers` | list of `{name, profile}` | The client's browser profiles. `name` is `chrome` or `edge`, each at most once; `profile` is the profile's folder name (`Default`, `Profile 2`), not its display name. The first one is used by default. | reach, `add browser`, `remove browser` |
 | `other_providers` | list of strings | Names of tools tentaqles has no catalog entry for. Recorded only: tentaqles can neither isolate nor guard them. | reach, `add other`, `remove other` |
 
-The three `blocked_commands` lists are one list for the hook. An entry matches at the start of a command or right
-after a separator (`&&`, `;`, `|`, `&`, `$(`, a backtick, a bracket).
+The three `blocked_commands` lists are one list for the hook. An entry matches a command that
+[runs it](claude-hook.md#rules), by whole words: `git push` matches `git -C api push origin` too.
 
-The client's scope, which decides what its terminal hides, is: every key of `identities`, every cloud of `cloud`,
+The client's scope, which decides what its terminal hides and the hook denies, is: every key of `identities`, every cloud of `cloud`,
 the git provider's CLI, the email provider and everything in `scope`. See [providers](providers.md).
 
 An AI coding agent besides Claude Code is one of the catalog's `agent` providers: `codex`, `cline`, `continue`,
