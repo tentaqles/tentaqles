@@ -292,6 +292,9 @@ func (r *reader) double(f *frame) {
 		case ch == '`' && next == '"': // PowerShell's escaped quote
 			f.add(`"`)
 			r.pos += 2
+		case ch == '`' && r.quoteBeforeTick(): // PowerShell's `n: nothing in this string closes it
+			f.add(string(next))
+			r.pos += 2
 		case ch == '`':
 			r.tick(f)
 		case ch == '$' && next == '(':
@@ -301,6 +304,12 @@ func (r *reader) double(f *frame) {
 			r.pos++
 		}
 	}
+}
+
+// quoteBeforeTick reports that the string ends before another backtick.
+func (r *reader) quoteBeforeTick() bool {
+	i := strings.IndexAny(r.src[min(len(r.src), r.pos+1):], "\"`")
+	return i >= 0 && r.src[r.pos+1+i] == '"'
 }
 
 // isDrive reports text that starts as a Windows path, C:\x.
